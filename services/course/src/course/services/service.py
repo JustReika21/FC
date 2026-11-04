@@ -1,10 +1,11 @@
 from sqlalchemy.exc import IntegrityError
 
 from course.database.models import Course
-from course.exc.exceptions import CourseCreationError, CourseNotFoundError
+from course.exc.exceptions import CourseCreationError, CourseNotFoundError, \
+    PermissionDenied
 from course.repositories.repository import CourseRepository, COURSE_PER_PAGE
 from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
-    CourseRead, PaginatedCoursePreview, CoursePreview
+    CourseRead, PaginatedCoursePreview, CoursePreview, CurrentUser
 
 
 class CourseService:
@@ -12,9 +13,13 @@ class CourseService:
         self.repo = repo
         self.db = self.repo.db
 
-    async def create_course(self, data: CourseCreateRequest) -> CourseCreateResponse:
+    async def create_course(
+            self,
+            data: CourseCreateRequest,
+            user: CurrentUser
+    ) -> CourseCreateResponse:
         raw_course = Course(
-            author_id=data.author_id,
+            author_id=user.id,
             title=data.title,
             description=data.description,
         )
@@ -47,6 +52,10 @@ class CourseService:
         exist = await self.repo.is_course_exist(course_id)
         return exist
 
+    async def is_owner(self, course_id: int, user_id: int) -> bool:
+        owner = await self.repo.get_author_id(course_id)
+        return owner == user_id
+
     async def get_courses(self, page: int) -> PaginatedCoursePreview:
         total_courses = await self.repo.get_total_courses()
         courses = await self.repo.get_courses(page)
@@ -60,10 +69,13 @@ class CourseService:
         )
         return validated_courses
 
-    async def delete_course(self, course_id: int) -> None:
-        deleted_course_id = await self.repo.delete_course(course_id)
+    async def delete_course(self, course_id: int, user: CurrentUser) -> None:
+        deleted_course_author_id = await self.repo.delete_course(course_id)
 
-        if deleted_course_id is None:
+        if deleted_course_author_id is None:
             raise CourseNotFoundError('Курс не найден')
+        elif deleted_course_author_id != user.id and user.role != 'admin':
+            await self.db.rollback()
+            raise PermissionDenied('У вас недостаточно прав для удаления курса')
 
         await self.db.commit()

@@ -10,7 +10,6 @@ class CourseBase(BaseModel):
 
 
 class CourseCreateRequest(CourseBase):
-    author_id: int = 0
     title: Title
     description: Description
     # cover:
@@ -47,3 +46,8 @@ class CourseRead(CourseBase):
     description: str | None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CurrentUser(CourseBase):
+    id: int
+    role: str = 'user'

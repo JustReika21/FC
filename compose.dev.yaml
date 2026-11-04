@@ -1,0 +1,39 @@
+services:
+  course:
+    env_file:
+      - .env.dev
+    volumes:
+      - ./services/course/src:/app/src
+      - ./services/course/alembic:/app/alembic
+    ports:
+      - "8001:8000"
+
+  lesson:
+    env_file:
+      - .env.dev
+    volumes:
+      - ./services/lesson/src:/app/src
+      - ./services/lesson/alembic:/app/alembic
+    ports:
+      - "8002:8000"
+
+  auth:
+    env_file:
+      - .env.dev
+    volumes:
+      - ./services/auth/src:/app/src
+      - ./services/auth/alembic:/app/alembic
+    ports:
+      - "8003:8000"
+
+  course-db:
+    ports:
+      - "5433:5432"
+
+  lesson-db:
+    ports:
+      - "5434:5432"
+
+  auth-db:
+    ports:
+      - "5435:5432"

@@ -8,3 +8,7 @@ class CourseCreationError(CourseException):
 
 class CourseNotFoundError(CourseException):
     pass
+
+
+class PermissionDenied(CourseException):
+    pass

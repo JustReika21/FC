@@ -18,13 +18,11 @@ class CourseRepository:
 
     async def get_course(self, course_id: int) -> Course | None:
         stmt = select(Course).where(Course.id == course_id)
-        result = await self.db.scalar(stmt)
-        return result
+        return await self.db.scalar(stmt)
 
     async def get_total_courses(self) -> int:
         stmt = select(func.count(Course.id))
-        result = await self.db.scalar(stmt)
-        return result
+        return await self.db.scalar(stmt)
 
     async def is_course_exist(self, course_id: int) -> bool:
         stmt = select(
@@ -32,6 +30,10 @@ class CourseRepository:
             .where(Course.id == course_id)
             .exists()
         )
+        return await self.db.scalar(stmt)
+
+    async def get_author_id(self, course_id: int) -> bool | None:
+        stmt = select(Course.author_id).where(Course.id == course_id)
         return await self.db.scalar(stmt)
 
     async def get_courses(self, page: int) -> Sequence[Course]:
@@ -48,7 +50,6 @@ class CourseRepository:
         stmt = (
             delete(Course)
             .where(Course.id == course_id)
-            .returning(Course.id)
+            .returning(Course.author_id)
         )
-        result = await self.db.scalar(stmt)
-        return result
+        return await self.db.scalar(stmt)

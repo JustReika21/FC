@@ -1,0 +1,29 @@
+services:
+  course:
+    env_file:
+      - .env.test
+    volumes:
+      - ./services/course/src:/app/src
+      - ./services/course/alembic:/app/alembic
+      - ./services/course/tests:/app/tests
+    ports:
+      - "8001:8000"
+
+  course-db:
+    ports:
+      - "5433:5432"
+
+  lesson:
+    env_file:
+      - .env.test
+    volumes:
+      - ./services/lesson/src:/app/src
+      - ./services/lesson/alembic:/app/alembic
+      - ./services/lesson/tests:/app/tests
+    ports:
+      - "8002:8000"
+
+  lesson-db:
+    ports:
+      - "5434:5432"
+

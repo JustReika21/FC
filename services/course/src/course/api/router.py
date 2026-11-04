@@ -1,10 +1,9 @@
 from fastapi import APIRouter, status, Depends, Query
 
 from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
-    CourseRead, PaginatedCoursePreview
+    CourseRead, PaginatedCoursePreview, CurrentUser
 from course.services.service import CourseService
-from course.dependencies import get_course_service
-
+from course.dependencies import get_course_service, get_current_user
 
 course_router = APIRouter()
 
@@ -17,8 +16,9 @@ course_router = APIRouter()
 async def create_course(
         data: CourseCreateRequest,
         service: CourseService = Depends(get_course_service),
+        user: CurrentUser = Depends(get_current_user),
 ):
-    return await service.create_course(data)
+    return await service.create_course(data, user)
 
 
 @course_router.get(
@@ -57,6 +57,19 @@ async def is_course_exist(
     return await service.is_course_exist(course_id)
 
 
+@course_router.get(
+    '/{course_id}/is_owner',
+    response_model=bool,
+    status_code=status.HTTP_200_OK,
+)
+async def is_owner(
+        course_id: int,
+        user_id: int,
+        service: CourseService = Depends(get_course_service),
+):
+    return await service.is_owner(course_id, user_id)
+
+
 @course_router.delete(
     '/{course_id}',
     status_code=status.HTTP_204_NO_CONTENT,
@@ -64,5 +77,6 @@ async def is_course_exist(
 async def delete_course(
         course_id: int,
         service: CourseService = Depends(get_course_service),
+        user: CurrentUser = Depends(get_current_user),
 ):
-    return await service.delete_course(course_id)
+    return await service.delete_course(course_id, user)

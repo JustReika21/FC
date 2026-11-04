@@ -3,7 +3,7 @@ from starlette.responses import JSONResponse
 from fastapi import Request, status
 
 from lesson.exc.exceptions import LessonCreationError, LessonNotFound, \
-    LessonContentCreationError
+    LessonContentCreationError, PermissionDenied, CourseServiceError
 
 
 def lesson_creation_error(request: Request, exc: LessonCreationError):
@@ -26,7 +26,23 @@ def lesson_content_creation_error(request: Request, exc: LessonContentCreationEr
         content={'message': str(exc)}
     )
 
+
+def permission_denied(request: Request, exc: PermissionDenied):
+    return JSONResponse(
+        status_code=status.HTTP_403_FORBIDDEN,
+        content={'message': str(exc)}
+    )
+
+def course_error(request: Request, exc: CourseServiceError):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={'message': exc.message}
+    )
+
+
 def register_lesson_exception_handlers(app):
     app.add_exception_handler(LessonCreationError, lesson_creation_error)
     app.add_exception_handler(LessonNotFound, lesson_not_found_error)
     app.add_exception_handler(LessonContentCreationError, lesson_content_creation_error)
+    app.add_exception_handler(PermissionDenied, permission_denied)
+    app.add_exception_handler(CourseServiceError, course_error)

@@ -5,22 +5,46 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker, AsyncEngine
 
+from course.schemas.schemas import CurrentUser
 from course.services.service import CourseService
 from course.settings import settings
 from course.main import app
-from course.dependencies import get_session
+from course.dependencies import get_session, get_current_user
 from course.database.models import Base, Course
 
 from stubs.course_repository_stub import CourseRepositoryStub
 
 
 @pytest_asyncio.fixture
-async def client(test_get_session: AsyncSession):
+async def client(test_get_session: AsyncSession, test_default_user: CurrentUser) -> AsyncClient:
     transport = ASGITransport(app=app)
     async def _override_get_session():
         yield test_get_session
 
+    async def _override_user():
+        yield test_default_user
+
     app.dependency_overrides[get_session] = _override_get_session
+    app.dependency_overrides[get_current_user] = _override_user
+
+
+    async with AsyncClient(transport=transport, base_url='http://test') as client:
+        yield client
+
+    app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def admin_client(test_get_session: AsyncSession, test_default_user: CurrentUser) -> AsyncClient:
+    transport = ASGITransport(app=app)
+    async def _override_get_session():
+        yield test_get_session
+
+    async def _override_admin_user():
+        yield test_admin_user
+
+    app.dependency_overrides[get_session] = _override_get_session
+    app.dependency_overrides[get_current_user] = _override_admin_user
 
     async with AsyncClient(transport=transport, base_url='http://test') as client:
         yield client
@@ -85,3 +109,20 @@ async def create_course(test_get_session: AsyncSession):
         return course
 
     return _create_course
+
+
+@pytest.fixture
+def test_default_user() -> CurrentUser:
+    return CurrentUser(
+        id=1,
+        role='user',
+    )
+
+
+@pytest.fixture
+def test_admin_user() -> CurrentUser:
+    return CurrentUser(
+        id=2,
+        role='admin',
+    )
+

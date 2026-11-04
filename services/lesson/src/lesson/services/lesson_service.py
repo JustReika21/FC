@@ -5,21 +5,29 @@ from sqlalchemy.exc import IntegrityError
 from lesson.clients.course_client import CourseClient
 from lesson.database.models import Lesson, LessonContent
 from lesson.exc.exceptions import LessonCreationError, LessonNotFound, \
-    LessonContentCreationError
+    LessonContentCreationError, PermissionDenied
 from lesson.repositories.repository import LessonRepository
 from lesson.schemas.schemas import LessonCreateRequest, LessonCreateResponse, \
     LessonPreview, LessonContentCreateResponse, LessonContentCreateRequest, \
-    LessonFullView
+    LessonFullView, CurrentUser
 
 
 class LessonService:
-    def __init__(self, repo: LessonRepository):
+    def __init__(self, repo: LessonRepository, course_client: CourseClient):
         self.repo = repo
         self.db = self.repo.db
 
-        # self.course_client = course_client
+        self.course_client = course_client
 
-    async def create_lesson(self, data: LessonCreateRequest) -> LessonCreateResponse:
+    async def create_lesson(
+            self,
+            data: LessonCreateRequest,
+            user: CurrentUser
+    ) -> LessonCreateResponse:
+        has_access = await self.course_client.has_access_to_course(data.course_id, user)
+        if has_access is not True:
+            raise PermissionDenied('У вас нет доступа для создания уроков в этом курсе')
+
         raw_lesson = Lesson(
             course_id=data.course_id,
             title=data.title,

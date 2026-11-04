@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, \
 from lesson.database.models import Base, Lesson, LessonContent, ContentType
 from lesson.dependencies import get_session
 from lesson.main import app
-from lesson.services.service import LessonService
+from lesson.services.lesson_service import LessonService
 from lesson.settings import settings
 from stubs.lesson_repository_stub import LessonRepositoryStub
 

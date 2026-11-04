@@ -1,6 +1,7 @@
 from starlette.responses import JSONResponse
 
-from course.exc.exceptions import CourseCreationError, CourseNotFoundError
+from course.exc.exceptions import CourseCreationError, CourseNotFoundError, \
+    PermissionDenied
 from fastapi import Request, status
 
 
@@ -16,6 +17,14 @@ def course_not_found_error(request: Request, exc: CourseNotFoundError):
         content={'message': str(exc)}
     )
 
+
+def permission_denied(request: Request, exc: PermissionDenied):
+    return JSONResponse(
+        status_code=status.HTTP_403_FORBIDDEN,
+        content={'message': str(exc)}
+    )
+
 def register_course_exception_handlers(app):
     app.add_exception_handler(CourseCreationError, course_creation_error)
     app.add_exception_handler(CourseNotFoundError, course_not_found_error)
+    app.add_exception_handler(PermissionDenied, permission_denied)

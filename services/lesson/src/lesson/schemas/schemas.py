@@ -57,3 +57,8 @@ class LessonFullView(LessonBase):
     contents: List[LessonContent]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CurrentUser(LessonBase):
+    id: int
+    role: str = 'user'

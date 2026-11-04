@@ -4,10 +4,9 @@ from fastapi import APIRouter, status, Depends
 
 from lesson.schemas.schemas import LessonCreateResponse, LessonCreateRequest, \
     LessonPreview, LessonContentCreateResponse, LessonContentCreateRequest, \
-    LessonFullView
-from lesson.services.service import LessonService
-from lesson.dependencies import get_lesson_service
-
+    LessonFullView, CurrentUser
+from lesson.services.lesson_service import LessonService
+from lesson.dependencies import get_lesson_service, get_current_user
 
 lesson_router = APIRouter()
 
@@ -20,8 +19,9 @@ lesson_router = APIRouter()
 async def create_lesson(
         data: LessonCreateRequest,
         service: LessonService = Depends(get_lesson_service),
+        user: CurrentUser = Depends(get_current_user),
 ):
-    return await service.create_lesson(data)
+    return await service.create_lesson(data, user)
 
 
 @lesson_router.get(

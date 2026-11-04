@@ -1,0 +1,50 @@
+services:
+  course:
+    build:
+      context: services/course
+    depends_on:
+      - course-db
+
+  lesson:
+    build:
+      context: services/lesson
+    depends_on:
+      - lesson-db
+
+  auth:
+    build:
+      context: services/auth
+    depends_on:
+      - auth-db
+
+  course-db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${COURSE_DB_ADMIN_NAME}
+      POSTGRES_USER: ${COURSE_DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${COURSE_DB_ADMIN_PASSWORD}
+    volumes:
+      - course-data:/var/lib/postgresql
+
+  lesson-db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${LESSON_DB_ADMIN_NAME}
+      POSTGRES_USER: ${LESSON_DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${LESSON_DB_ADMIN_PASSWORD}
+    volumes:
+      - lesson-data:/var/lib/postgresql
+
+  auth-db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${AUTH_DB_ADMIN_NAME}
+      POSTGRES_USER: ${AUTH_DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${AUTH_DB_ADMIN_PASSWORD}
+    volumes:
+      - auth-data:/var/lib/postgresql
+
+volumes:
+  course-data:
+  lesson-data:
+  auth-data:
