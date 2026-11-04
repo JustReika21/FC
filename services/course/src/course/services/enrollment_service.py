@@ -41,15 +41,14 @@ class EnrollmentService:
         enrolled = await self.repo.is_user_enrolled(course_id, user_id)
         return bool(enrolled)
 
-    async def increment_progress(self, course_id: int, user_id: int) -> int:
-        progress = await self.repo.increment_progress(course_id, user_id)
-        if progress is None:
-            raise EnrollmentNotFoundError('Запись на курс не найдена')
-        await self.db.commit()
-        return progress
+    async def get_enrollment_progress(self, course_id: int, user: CurrentUser) -> float:
+        data = await self.repo.get_enrollment_progress_data(course_id, user.id)
 
-    async def get_enrollment_progress(self, course_id: int, user: CurrentUser) -> int:
-        progress = await self.repo.get_enrollment_progress(course_id, user.id)
-        if progress is None:
+        if data is None:
             raise EnrollmentNotFoundError('Запись на курс не найдена')
-        return progress
+
+        if data.total_lessons == 0:
+            return 0.0
+
+        progress = (data.completed_lessons / data.total_lessons) * 100
+        return round(progress, 0)

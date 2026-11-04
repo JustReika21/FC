@@ -1,6 +1,5 @@
 import pytest
 
-from lesson.database.models import LessonContent
 from lesson.exc.exceptions import LessonNotFound, PermissionDenied
 from lesson.schemas.schemas import LessonCreateRequest
 
@@ -53,26 +52,20 @@ class TestLessonService:
             await lesson_service.create_lesson(data, test_second_user)
 
     @pytest.mark.asyncio
-    async def test_get_lessons_in_existing_course(self, lesson_service):
-        lessons = await lesson_service.get_lessons(self.EXIST_COURSE_ID)
-        assert len(lessons) == DEFAULT_MULTIPLE_VALUE
-
-    @pytest.mark.asyncio
-    async def test_get_lessons_in_not_existed_course(self, lesson_service):
-        lessons = await lesson_service.get_lessons(self.NOT_EXISTING_COURSE_ID)
-        assert len(lessons) == 0
-
-    @pytest.mark.asyncio
-    async def test_get_full_lesson_valid(self, lesson_service):
-        lesson = await lesson_service.get_full_lesson(self.EXIST_LESSON_ID)
+    async def test_get_full_lesson_valid(self, lesson_service, test_default_user):
+        lesson = await lesson_service.get_full_lesson(
+            self.EXIST_LESSON_ID, self.EXIST_COURSE_ID, test_default_user
+        )
 
         assert lesson.id == 1
         assert len(lesson.contents) == DEFAULT_MULTIPLE_VALUE
 
     @pytest.mark.asyncio
-    async def test_get_full_lesson_not_exist(self, lesson_service):
+    async def test_get_full_lesson_not_exist(self, lesson_service, test_default_user):
         with pytest.raises(LessonNotFound):
-            await lesson_service.get_full_lesson(self.NOT_EXISTING_LESSON_ID)
+            await lesson_service.get_full_lesson(
+                self.NOT_EXISTING_LESSON_ID, self.EXIST_COURSE_ID, test_default_user
+            )
 
     @pytest.mark.asyncio
     async def test_delete_lesson_valid(self, lesson_service, test_default_user):

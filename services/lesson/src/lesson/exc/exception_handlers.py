@@ -4,7 +4,7 @@ from fastapi import Request, status
 
 from lesson.exc.exceptions import LessonCreationError, LessonNotFound, \
     LessonContentCreationError, PermissionDenied, CourseServiceError, \
-    LessonContentNotFound
+    LessonContentNotFound, LessonCompletionError
 
 
 def lesson_creation_error(request: Request, exc: LessonCreationError):
@@ -34,11 +34,19 @@ def lesson_content_not_found_error(request: Request, exc: LessonContentNotFound)
     )
 
 
+def lesson_completion_error(request: Request, exc: LessonCompletionError):
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={'message': str(exc)}
+    )
+
+
 def permission_denied(request: Request, exc: PermissionDenied):
     return JSONResponse(
         status_code=status.HTTP_403_FORBIDDEN,
         content={'message': str(exc)}
     )
+
 
 def course_error(request: Request, exc: CourseServiceError):
     return JSONResponse(
@@ -54,3 +62,4 @@ def register_lesson_exception_handlers(app):
     app.add_exception_handler(PermissionDenied, permission_denied)
     app.add_exception_handler(CourseServiceError, course_error)
     app.add_exception_handler(LessonContentNotFound, lesson_content_not_found_error)
+    app.add_exception_handler(LessonCompletionError, lesson_completion_error)

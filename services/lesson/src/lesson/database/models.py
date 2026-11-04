@@ -47,4 +47,11 @@ class LessonContent(Base):
     lesson: Mapped['Lesson'] = relationship(back_populates='contents')
 
 
-# class UserLessonComplete
+class UserLessonComplete(Base):
+    __tablename__ = 'user_lesson_complete'
+    user_id: Mapped[int] = mapped_column(primary_key=True)
+    lesson_id: Mapped[int] = mapped_column(
+        ForeignKey('lesson.id'), primary_key=True, index=True, nullable=False
+    )
+    course_id: Mapped[int] = mapped_column(primary_key=True)
+

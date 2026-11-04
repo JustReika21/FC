@@ -6,7 +6,9 @@ from lesson.schemas.schemas import CurrentUser
 
 
 class CourseClient:
-    BASE_URL = 'http://course:8000/api/v1/course'
+    BASE_COURSE_URL = 'http://course:8000/api/v1/courses'
+    BASE_ENROLLMENT_URL = 'http://course:8000/api/v1/enrollments'
+
     def __init__(self, client: AsyncClient):
         self.client = client
 
@@ -25,7 +27,7 @@ class CourseClient:
         )
 
     async def is_course_exist(self, course_id: int) -> bool:
-        response = await self._request('get', f'{self.BASE_URL}/{course_id}/exist')
+        response = await self._request('get', f'{self.BASE_COURSE_URL}/{course_id}/exist')
         return response.json()
 
     async def raise_if_has_no_access_to_course(
@@ -38,7 +40,7 @@ class CourseClient:
 
         response = await self._request(
             'get',
-            f'{self.BASE_URL}/{course_id}/is_owner',
+            f'{self.BASE_COURSE_URL}/{course_id}/is_owner',
             params={'user_id': user.id}
         )
         has_access = response.json()
@@ -46,3 +48,12 @@ class CourseClient:
         if not has_access:
             raise PermissionDenied('Вы не можете управлять данным курсом')
         return
+
+    async def is_user_enrolled(self, course_id: int, user_id: int) -> bool:
+        response = await self._request(
+            'get',
+            f'{self.BASE_ENROLLMENT_URL}/{course_id}/is_user_enrolled',
+            params={'user_id': user_id}
+        )
+        is_enrolled = response.json()
+        return is_enrolled

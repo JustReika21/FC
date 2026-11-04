@@ -1,3 +1,4 @@
+from course.exc.exceptions import EnrollmentNotFoundError
 from course.rabbitmq.course_event_repository import CourseEventRepository
 
 
@@ -10,3 +11,10 @@ class CourseEventService:
         result = await self.repo.update_total_lessons(course_id, total)
         await self.db.commit()
         return result
+
+    async def increment_completed_lessons(self, course_id: int, user_id: int) -> int:
+        progress = await self.repo.increment_completed_lessons(course_id, user_id)
+        if progress is None:
+            raise EnrollmentNotFoundError('Запись на курс не найдена')
+        await self.db.commit()
+        return progress

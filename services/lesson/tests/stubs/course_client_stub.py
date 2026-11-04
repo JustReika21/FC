@@ -17,3 +17,9 @@ class CourseClientStub:
         if user.role == 'admin' or (user.id == 1 and course_id == 1):
             return
         raise PermissionDenied()
+
+    async def is_user_enrolled(self, course_id: int, user_id: int) -> bool:
+        if course_id == 1 and user_id == 1:
+            return True
+        return False
+

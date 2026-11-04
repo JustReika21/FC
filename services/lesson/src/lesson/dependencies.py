@@ -13,10 +13,12 @@ from lesson.rabbitmq.event_repository import LessonEventRepository
 from lesson.rabbitmq.event_service import LessonEventService
 from lesson.rabbitmq.lesson_dsipatcher import LessonDispatcher
 from lesson.rabbitmq.producer import LessonProducer
+from lesson.repositories.course_repository import CourseRepository
 from lesson.repositories.lesson_content_repository import \
     LessonContentRepository
 from lesson.repositories.lesson_repository import LessonRepository
 from lesson.schemas.schemas import CurrentUser
+from lesson.services.course_service import CourseService
 from lesson.services.lesson_content_service import LessonContentService
 from lesson.services.lesson_service import LessonService
 
@@ -53,6 +55,13 @@ def get_lesson_content_service(
     return LessonContentService(repository, course_client)
 
 
+def get_course_service(
+        db: AsyncSession = Depends(get_session),
+) -> CourseService:
+    repository = CourseRepository(db)
+    return CourseService(repository)
+
+
 async def get_current_user(
     x_user_id: Annotated[int, Header(alias='X-User-ID')],
     x_user_role: Annotated[str, Header(alias="X-User-Role")],
@@ -69,7 +78,7 @@ async def session_context():
         yield session
 
 
-async def create_lesson_dispatcher(session: AsyncSession):
+def create_lesson_dispatcher(session: AsyncSession):
     repository = LessonEventRepository(session)
     service = LessonEventService(repository)
     return LessonDispatcher(service)

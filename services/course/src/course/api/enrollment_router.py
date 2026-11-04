@@ -20,7 +20,7 @@ async def create_enrollment(
     return await service.create_enrollment(course_id, user)
 
 
-@enrollment_router.post(
+@enrollment_router.get(
     '/{course_id}/is_user_enrolled',
     response_model=bool,
     status_code=status.HTTP_200_OK,
@@ -35,7 +35,7 @@ async def is_user_enrolled(
 
 @enrollment_router.get(
     '/{course_id}/progress',
-    response_model=int,
+    response_model=float,
     status_code=status.HTTP_200_OK,
 )
 async def get_enrollment_progress(
@@ -44,29 +44,3 @@ async def get_enrollment_progress(
         service: EnrollmentService = Depends(get_enrollment_service),
 ):
     return await service.get_enrollment_progress(course_id, user)
-
-
-@enrollment_router.get(
-    '/{course_id}/access',
-    response_model=bool,
-    status_code=status.HTTP_200_OK,
-)
-async def has_access_to_lesson(
-        course_id: int,
-        user: CurrentUser = Depends(get_current_user),
-        service: EnrollmentService = Depends(get_enrollment_service),
-):
-    pass
-
-
-@enrollment_router.patch(
-    '/{course_id}/progress',
-    response_model=int,
-    status_code=status.HTTP_200_OK,
-)
-async def increment_progress(
-        course_id: int,
-        user_id: int,
-        service: EnrollmentService = Depends(get_enrollment_service),
-):
-    return await service.increment_progress(course_id, user_id)

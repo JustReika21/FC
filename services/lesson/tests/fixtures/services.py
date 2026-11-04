@@ -1,17 +1,15 @@
-from unittest.mock import AsyncMock
-
-import pytest
 import pytest_asyncio
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from lesson.rabbitmq.event_repository import LessonEventRepository
 from lesson.rabbitmq.event_service import LessonEventService
 from lesson.rabbitmq.lesson_dsipatcher import LessonDispatcher
+from lesson.services.course_service import CourseService
 from lesson.services.lesson_content_service import LessonContentService
 from lesson.services.lesson_service import LessonService
 
 from stubs.lesson_repository_stub import LessonRepositoryStub
 from stubs.lesson_content_repository_stub import LessonContentRepositoryStub
+from stubs.course_repository_stub import CourseRepositoryStub
 
 
 @pytest_asyncio.fixture
@@ -31,6 +29,15 @@ async def lesson_content_service(
 ) -> LessonContentService:
     repository = LessonContentRepositoryStub(db_mock)
     return LessonContentService(repository, test_get_course_client_stub)
+
+
+@pytest_asyncio.fixture
+async def course_service(
+        db_mock,
+        test_get_course_client_stub,
+) -> CourseService:
+    repository = CourseRepositoryStub(db_mock)
+    return CourseService(repository)
 
 
 @pytest_asyncio.fixture

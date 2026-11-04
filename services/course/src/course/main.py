@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-app.include_router(course_router, prefix='/api/v1/course', tags=['course'])
-app.include_router(enrollment_router, prefix='/api/v1/enrollment', tags=['enrollment'])
+app.include_router(course_router, prefix='/api/v1/courses', tags=['courses'])
+app.include_router(enrollment_router, prefix='/api/v1/enrollments', tags=['enrollments'])
 
 register_course_exception_handlers(app)

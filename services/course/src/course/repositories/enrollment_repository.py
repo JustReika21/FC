@@ -1,7 +1,8 @@
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from course.database.models import Enrollment
+from course.database.models import Enrollment, Course
+from course.schemas.schemas import EnrollmentProgressData
 
 
 class EnrollmentRepository:
@@ -23,24 +24,33 @@ class EnrollmentRepository:
         )
         return await self.db.scalar(stmt)
 
-    async def increment_progress(self, course_id: int, user_id: int) -> int | None:
+    async def get_enrollment_progress_data(
+            self,
+            course_id: int,
+            user_id: int
+    ) -> EnrollmentProgressData | None:
         stmt = (
-            update(Enrollment)
+            select(
+                Enrollment.completed_lessons,
+                Course.total_lessons
+            )
+            .join(
+                Course,
+                Course.id == Enrollment.course_id
+            )
             .where(
                 Enrollment.course_id == course_id,
                 Enrollment.user_id == user_id
             )
-            .values(progress=Enrollment.progress + 1)
-            .returning(Enrollment.progress)
         )
-        return await self.db.scalar(stmt)
 
-    async def get_enrollment_progress(self, course_id: int, user_id: int) -> int | None:
-        stmt = (
-            select(Enrollment.progress)
-            .where(
-                Enrollment.course_id == course_id,
-                Enrollment.user_id == user_id
-            )
+        result = await self.db.execute(stmt)
+        row = result.one_or_none()
+
+        if row is None:
+            return None
+
+        return EnrollmentProgressData(
+            completed_lessons=row.completed_lessons,
+            total_lessons=row.total_lessons,
         )
-        return await self.db.scalar(stmt)

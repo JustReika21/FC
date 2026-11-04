@@ -59,7 +59,7 @@ async def session_context():
         yield session
 
 
-async def create_course_dispatcher(session: AsyncSession):
+def create_course_dispatcher(session: AsyncSession):
     repository = CourseEventRepository(session)
     service = CourseEventService(repository)
     return CourseDispatcher(service)

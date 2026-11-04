@@ -22,6 +22,10 @@ class PermissionDenied(LessonException):
     pass
 
 
+class LessonCompletionError(LessonException):
+    pass
+
+
 class CourseServiceError(LessonException):
     def __init__(self, message: str, status_code: int = 502):
         self.message = message

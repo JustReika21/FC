@@ -58,3 +58,8 @@ class EnrollmentResponse(CourseBase):
     id: int
     
     model_config = ConfigDict(from_attributes=True)
+
+
+class EnrollmentProgressData(CourseBase):
+    total_lessons: int
+    completed_lessons: int

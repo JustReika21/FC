@@ -1,14 +1,13 @@
-from typing import List
-
 from sqlalchemy.exc import IntegrityError
 
 from lesson.clients.course_client import CourseClient
-from lesson.database.models import Lesson
-from lesson.exc.exceptions import LessonCreationError, LessonNotFound, PermissionDenied
+from lesson.database.models import Lesson, UserLessonComplete
+from lesson.exc.exceptions import LessonCreationError, LessonNotFound, \
+    PermissionDenied, LessonCompletionError
 from lesson.rabbitmq.producer import LessonProducer
 from lesson.repositories.lesson_repository import LessonRepository
 from lesson.schemas.schemas import LessonCreateRequest, LessonCreateResponse, \
-    LessonPreview, LessonFullView, CurrentUser
+    LessonFullView, CurrentUser
 
 
 class LessonService:
@@ -58,21 +57,39 @@ class LessonService:
             await self.db.rollback()
             raise LessonCreationError('Ошибка при создании урока')
 
-    async def get_lessons(self, course_id: int) -> List[LessonPreview]:
-        lessons = await self.repo.get_lessons(course_id)
-        validated_lessons = [
-            LessonPreview.model_validate(lesson)
-            for lesson in lessons
-        ]
-        return validated_lessons
-
-    async def get_full_lesson(self, lesson_id: int) -> LessonFullView:
-        lesson = await self.repo.get_full_lesson(lesson_id)
+    async def get_full_lesson(
+            self,
+            lesson_id: int,
+            course_id: int,
+            user: CurrentUser
+    ) -> LessonFullView:
+        lesson = await self.repo.get_full_lesson(lesson_id, course_id)
         if not lesson:
             raise LessonNotFound('Урок не найден')
 
+        await self.has_access_to_lesson(lesson.id, course_id, user)
+
         validated_lesson = LessonFullView.model_validate(lesson)
         return validated_lesson
+
+    async def has_access_to_lesson(
+            self,
+            lesson_id: int,
+            course_id: int,
+            user: CurrentUser
+    ) -> None:
+        enrolled = await self.course_client.is_user_enrolled(course_id, user.id)
+        if not enrolled:
+            raise PermissionDenied('Вы не записаны на курс')
+
+        lesson_position = await self.repo.get_lesson_position(lesson_id)
+        if not lesson_position:
+            raise LessonNotFound('Урок не найден')
+        
+        total_completed = await self.repo.get_total_completed_lessons(course_id, user.id)
+        if lesson_position > total_completed + 1:
+            raise PermissionDenied('Для начала завершите предыдущий урок')
+        return
 
     async def delete_lesson(
             self,
@@ -93,3 +110,33 @@ class LessonService:
         )
 
         await self.db.commit()
+
+    async def user_lesson_complete(
+            self,
+            lesson_id: int,
+            course_id: int,
+            user: CurrentUser
+    ) -> None:
+        await self.has_access_to_lesson(lesson_id, course_id, user)
+
+        completed_lesson = UserLessonComplete(
+            lesson_id=lesson_id,
+            course_id=course_id,
+            user_id=user.id,
+        )
+        completion = self.repo.user_lesson_complete(completed_lesson)
+        await self._save_user_completed_lesson(completion)
+
+        await self.producer.publish(
+            'lesson.completed',
+            message={'user_id': user.id, 'course_id': course_id},
+        )
+
+    async def _save_user_completed_lesson(self, completion: UserLessonComplete):
+        try:
+            await self.db.commit()
+            await self.db.refresh(completion)
+            return completion
+        except IntegrityError:
+            await self.db.rollback()
+            raise LessonCompletionError('Ошибка при завершении урока')

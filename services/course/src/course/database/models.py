@@ -29,7 +29,7 @@ class Enrollment(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(index=True, nullable=False)
     course_id: Mapped[int] = mapped_column(ForeignKey('course.id'), nullable=False)
-    progress: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    completed_lessons: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
     course: Mapped['Course'] = relationship(back_populates='enrollments')
 
     __table_args__ = (

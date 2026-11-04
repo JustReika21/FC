@@ -3,7 +3,7 @@ from httpx import AsyncClient
 
 
 class TestAPI:
-    API_PATH = 'api/v1/course'
+    API_PATH = 'api/v1/courses'
     NOT_EXISTING_COURSE_ID = 999
 
     @pytest.mark.asyncio

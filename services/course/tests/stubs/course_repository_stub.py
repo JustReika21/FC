@@ -7,6 +7,7 @@ from course.schemas.schemas import CourseCreateRequest
 
 
 TOTAL_COURSES = 100
+DEFAULT_MULTIPLE_VALUE = 3
 
 
 class CourseRepositoryStub:

@@ -10,6 +10,7 @@ class CourseDispatcher:
         self.handlers = {
             'lesson.created': self.handle_lesson_created,
             'lesson.deleted': self.handle_lesson_deleted,
+            'lesson.completed': self.handle_lesson_completed,
         }
 
     async def dispatch(self, message: aio_pika.IncomingMessage) -> None:
@@ -31,4 +32,10 @@ class CourseDispatcher:
         await self.course_service.update_total_lessons(
             data.get('course_id'),
             -1
+        )
+
+    async def handle_lesson_completed(self, data: dict) -> None:
+        await self.course_service.increment_completed_lessons(
+            data.get('course_id'),
+            data.get('user_id')
         )

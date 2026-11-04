@@ -74,32 +74,14 @@ class TestLessonAPI:
         assert response.status_code == 400
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize('total, expected', [
-        (0, 0),
-        (1, 1),
-        (5, 5),
-    ])
-    async def test_get_lessons_valid(self, client: AsyncClient, create_lessons, total, expected):
-        await create_lessons(total)
-        response = await client.get(f'{self.API_PATH}/course/{self.EXIST_COURSE_ID}')
-
-        assert response.status_code == 200
-
-        data = response.json()
-        assert len(data) == expected
-        
-    @pytest.mark.asyncio
-    async def test_get_lessons_in_not_existing_course_id(self, client: AsyncClient):
-        response = await client.get(f'{self.API_PATH}/course/{self.NOT_EXISTING_COURSE_ID}')
-        assert response.status_code == 200
-        assert response.json() == []
-
-    @pytest.mark.asyncio
     async def test_get_full_lesson_valid(self, client: AsyncClient, create_lesson, create_lesson_content):
         lesson = create_lesson
         await create_lesson_content(lesson)
 
-        response = await client.get(f'{self.API_PATH}/{lesson.id}')
+        response = await client.get(
+            f'{self.API_PATH}/{lesson.id}',
+            params={'course_id': lesson.course_id}
+        )
         assert response.status_code == 200
 
         data = response.json()
@@ -113,7 +95,10 @@ class TestLessonAPI:
 
     @pytest.mark.asyncio
     async def test_get_full_not_existing_lesson(self, client: AsyncClient):
-        response = await client.get(f'{self.API_PATH}/{self.NOT_EXISTING_LESSON_ID}')
+        response = await client.get(
+            f'{self.API_PATH}/{self.NOT_EXISTING_LESSON_ID}',
+            params = {'course_id': self.EXIST_COURSE_ID}
+        )
         assert response.status_code == 404
 
     @pytest.mark.asyncio

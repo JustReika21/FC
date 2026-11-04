@@ -2,7 +2,7 @@ import pytest
 
 
 class TestEnrollmentAPI:
-    API_PATH = 'api/v1/enrollment'
+    API_PATH = 'api/v1/enrollments'
     NOT_EXISTING_COURSE_ID = 999
 
     @pytest.mark.asyncio
@@ -46,7 +46,7 @@ class TestEnrollmentAPI:
     ):
         course = await create_course()
         await create_enrollment(course=course, user=test_default_user)
-        response = await client.post(
+        response = await client.get(
             f'{self.API_PATH}/{course.id}/is_user_enrolled',
             params={'user_id': test_default_user.id}
         )
@@ -59,7 +59,7 @@ class TestEnrollmentAPI:
             self, client, create_course, test_default_user
     ):
         course = await create_course()
-        response = await client.post(
+        response = await client.get(
             f'{self.API_PATH}/{course.id}/is_user_enrolled',
             params={'user_id': test_default_user.id}
         )
@@ -68,60 +68,24 @@ class TestEnrollmentAPI:
         assert response.json() is False
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize('progress', [
-        0, 1, 5
+    @pytest.mark.parametrize('ttl_lessons, completed_lessons', [
+        (1, 1),
+        (1, 5),
+        (5, 5),
+        (2, 3),
+        (5, 10)
     ])
     async def test_get_enrollment_progress_valid(
             self, client, create_course, test_default_user, create_enrollment,
-            progress
+            ttl_lessons, completed_lessons
     ):
-        course = await create_course()
-        await create_enrollment(course=course, user=test_default_user, progress=progress)
+        course = await create_course(total_lessons=ttl_lessons)
+        await create_enrollment(course=course, user=test_default_user, completed_lessons=completed_lessons)
         response = await client.get(
             f'{self.API_PATH}/{course.id}/progress',
             headers={'X-User-Id': str(test_default_user.id), 'X-User-Role': 'user'}
         )
         assert response.status_code == 200
-        assert response.json() == progress
 
-    @pytest.mark.asyncio
-    async def test_increment_progress_valid(
-            self, client, create_course, test_default_user,
-            create_enrollment
-    ):
-        course = await create_course()
-        await create_enrollment(course=course, user=test_default_user)
-        response = await client.patch(
-            f'{self.API_PATH}/{course.id}/progress',
-            params={'user_id': test_default_user.id}
-        )
-
-        assert response.status_code == 200
-        assert response.json() == 1
-
-    @pytest.mark.asyncio
-    async def test_increment_progress_valid_multiple_times(
-            self, client, create_course, test_default_user,
-            create_enrollment
-    ):
-        course = await create_course()
-        await create_enrollment(course=course, user=test_default_user)
-        for i in range(1, 3):
-            response = await client.patch(
-                f'{self.API_PATH}/{course.id}/progress',
-                params={'user_id': test_default_user.id}
-            )
-
-            assert response.status_code == 200
-            assert response.json() == i
-
-    @pytest.mark.asyncio
-    async def test_increment_not_existing_enrollment(
-            self, client, create_course, create_enrollment, test_default_user
-    ):
-        course = await create_course()
-        response = await client.patch(
-            f'{self.API_PATH}/{course.id}/progress',
-            params={'user_id': test_default_user.id}
-        )
-        assert response.status_code == 404
+        expected_progress = round((completed_lessons / ttl_lessons) * 100)
+        assert response.json() == expected_progress

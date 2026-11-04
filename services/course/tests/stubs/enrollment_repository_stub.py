@@ -1,12 +1,16 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.models import Enrollment
+from stubs.course_repository_stub import DEFAULT_MULTIPLE_VALUE
+
+from course.schemas.schemas import EnrollmentProgressData
 
 
 class EnrollmentRepositoryStub:
     def __init__(self, db: AsyncSession):
         self.db = db
-        self.progress = 0
+        self.completed_lessons = 0
+        self.total_lessons = DEFAULT_MULTIPLE_VALUE
 
     def create_enrollment(self, enrollment: Enrollment) -> Enrollment:
         enrollment.id = 1
@@ -17,13 +21,10 @@ class EnrollmentRepositoryStub:
             return True
         return False
 
-    async def increment_progress(self, course_id: int, user_id: int) -> int | None:
+    async def get_enrollment_progress_data(self, course_id: int, user_id: int) -> EnrollmentProgressData | None:
         if (course_id == 1) and (user_id == 1):
-            self.progress += 1
-            return self.progress
-        return None
-
-    async def get_enrollment_progress(self, course_id: int, user_id: int) -> int | None:
-        if (course_id == 1) and (user_id == 1):
-            return self.progress
+            return EnrollmentProgressData(
+                completed_lessons=self.completed_lessons,
+                total_lessons=self.total_lessons,
+            )
         return None
