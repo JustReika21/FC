@@ -18,6 +18,16 @@ class TestCourseService:
         assert course.id == 1
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize('total', [
+        0, 1, 5, 10
+    ])
+    async def test_update_total_lessons_valid(
+            self, course_service_with_repository_stub, total
+    ):
+        result = await course_service_with_repository_stub.update_total_lessons(1, total)
+        assert result == total
+
+    @pytest.mark.asyncio
     async def test_get_course_exist(self, course_service_with_repository_stub):
         course = await course_service_with_repository_stub.get_course(self.EXIST_COURSE_ID)
 

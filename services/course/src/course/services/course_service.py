@@ -3,14 +3,18 @@ from sqlalchemy.exc import IntegrityError
 from course.database.models import Course
 from course.exc.exceptions import CourseCreationError, CourseNotFoundError, \
     PermissionDenied
+from course.rabbitmq.producer import CourseProducer
 from course.repositories.course_repository import CourseRepository, COURSE_PER_PAGE
 from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
     CourseRead, PaginatedCoursePreview, CoursePreview, CurrentUser
 
+
 class CourseService:
-    def __init__(self, repo: CourseRepository):
+    def __init__(self, repo: CourseRepository, producer: CourseProducer):
         self.repo = repo
         self.db = self.repo.db
+
+        self.producer = producer
 
     async def create_course(
             self,
@@ -38,14 +42,10 @@ class CourseService:
             await self.db.rollback()
             raise CourseCreationError('Ошибка создания курса')
 
-    async def get_course(self, course_id: int) -> CourseRead:
-        course = await self.repo.get_course(course_id)
-
-        if not course:
-            raise CourseNotFoundError('Курс не найден')
-
-        validated_course = CourseRead.model_validate(course)
-        return validated_course
+    async def update_total_lessons(self, course_id: int, total: int) -> int:
+        total = await self.repo.update_total_lessons(course_id, total)
+        await self.db.commit()
+        return total
 
     async def is_course_exist(self, course_id: int) -> bool:
         exist = await self.repo.is_course_exist(course_id)
@@ -68,6 +68,15 @@ class CourseService:
         )
         return validated_courses
 
+    async def get_course(self, course_id: int) -> CourseRead:
+        course = await self.repo.get_course(course_id)
+
+        if not course:
+            raise CourseNotFoundError('Курс не найден')
+
+        validated_course = CourseRead.model_validate(course)
+        return validated_course
+
     async def delete_course(self, course_id: int, user: CurrentUser) -> None:
         deleted_course_author_id = await self.repo.delete_course(course_id)
 
@@ -76,5 +85,10 @@ class CourseService:
         elif deleted_course_author_id != user.id and user.role != 'admin':
             await self.db.rollback()
             raise PermissionDenied('У вас недостаточно прав для удаления курса')
+
+        await self.producer.publish(
+            'course.deleted',
+            message={'course_id': course_id},
+        )
 
         await self.db.commit()

@@ -1,7 +1,12 @@
+from contextlib import asynccontextmanager
+from starlette.requests import HTTPConnection
+
 from fastapi import Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.db import async_session
+from course.rabbitmq.course_dsipatcher import CourseDispatcher
+from course.rabbitmq.producer import CourseProducer
 from course.repositories.course_repository import CourseRepository
 from course.repositories.enrollment_repository import EnrollmentRepository
 from course.schemas.schemas import CurrentUser
@@ -16,11 +21,17 @@ async def get_session() -> AsyncSession:
         yield session
 
 
+def get_course_producer(conn: HTTPConnection) -> CourseProducer:
+    course_exchange = conn.app.state.rabbit.course_exchange
+    return CourseProducer(course_exchange)
+
+
 def get_course_service(
-        db: AsyncSession = Depends(get_session)
+        db: AsyncSession = Depends(get_session),
+        producer: CourseProducer = Depends(get_course_producer),
 ) -> CourseService:
     repository = CourseRepository(db)
-    return CourseService(repository)
+    return CourseService(repository, producer)
 
 
 def get_enrollment_service(
@@ -38,3 +49,15 @@ async def get_current_user(
         id=x_user_id,
         role=x_user_role,
     )
+
+
+@asynccontextmanager
+async def session_context():
+    async with async_session() as session:
+        yield session
+
+
+def create_course_dispatcher(session: AsyncSession):
+    repository = CourseRepository(session)
+    service = CourseService(repository)
+    return CourseDispatcher(service)

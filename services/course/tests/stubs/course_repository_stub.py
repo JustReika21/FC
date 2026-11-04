@@ -17,9 +17,14 @@ class CourseRepositoryStub:
         course.id = 1
         return course
 
+    async def update_total_lessons(self, course_id: int, total: int) -> int:
+        if course_id == 1:
+            return total
+        return -1
+
     async def get_course(self, course_id: int) -> Course | None:
         if course_id == 1:
-            return Course(id=1, author_id=1, title='test', description='test')
+            return Course(id=1, author_id=1, title='test', description='test', total_lessons=0)
         return None
 
     async def get_total_courses(self) -> int:
@@ -29,7 +34,7 @@ class CourseRepositoryStub:
         start = (page - 1) * COURSE_PER_PAGE
         end = min(start + COURSE_PER_PAGE, TOTAL_COURSES)
         return [
-            Course(id=i, author_id=1, title='test', description='test')
+            Course(id=i, author_id=1, title='test', description='test', total_lessons=0)
             for i in range(start, end)
         ]
 

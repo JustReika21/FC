@@ -1,21 +1,44 @@
 services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
   course:
     build:
       context: services/course
     depends_on:
-      - course-db
+      rabbitmq:
+        condition: service_healthy
+      course-db:
+        condition: service_started
 
   lesson:
     build:
       context: services/lesson
     depends_on:
-      - lesson-db
+      rabbitmq:
+        condition: service_healthy
+      lesson-db:
+        condition: service_started
 
   auth:
     build:
       context: services/auth
     depends_on:
-      - auth-db
+      rabbitmq:
+        condition: service_healthy
+      auth-db:
+        condition: service_started
 
   course-db:
     image: postgres:18
@@ -45,6 +68,7 @@ services:
       - auth-data:/var/lib/postgresql
 
 volumes:
+  rabbitmq-data:
   course-data:
   lesson-data:
   auth-data:

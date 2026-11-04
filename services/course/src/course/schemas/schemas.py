@@ -43,6 +43,7 @@ class CourseRead(CourseBase):
     id: int
     author_id: int
     title: str
+    total_lessons: int
     description: str | None
 
     model_config = ConfigDict(from_attributes=True)

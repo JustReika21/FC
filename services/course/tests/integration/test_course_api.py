@@ -75,7 +75,6 @@ class TestAPI:
             self, client: AsyncClient, create_course, total, page,
             expected_courses, expected_pages
     ):
-
         [await create_course() for _ in range(total)]
         response = await client.get(self.API_PATH, params={'page': page})
 
@@ -103,7 +102,7 @@ class TestAPI:
         assert data_page_1['courses'][0] != data_page_2['courses'][0]
 
     @pytest.mark.asyncio
-    async def test_get_course_without_page(self, client: AsyncClient, create_course):
+    async def test_get_courses_without_page(self, client: AsyncClient, create_course):
         await create_course()
         response = await client.get(self.API_PATH)
 
@@ -153,7 +152,22 @@ class TestAPI:
         assert response.status_code == 204
 
     @pytest.mark.asyncio
+    async def test_delete_course_by_admin(self, admin_client: AsyncClient, create_course):
+        course = await create_course()
+        response = await admin_client.delete(f'{self.API_PATH}/{course.id}')
+
+        assert response.status_code == 204
+
+    @pytest.mark.asyncio
     async def test_delete_course_not_exist(self, client: AsyncClient):
         response = await client.delete(f'{self.API_PATH}/999')
 
         assert response.status_code == 404
+
+    @pytest.mark.asyncio
+    @pytest.mark.filterwarnings('ignore')
+    async def test_delete_course_by_not_owner_invalid(self, client: AsyncClient,create_course):
+        course = await create_course(author_id=999)
+        response = await client.delete(f'{self.API_PATH}/{course.id}')
+
+        assert response.status_code == 403

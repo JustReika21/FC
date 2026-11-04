@@ -14,6 +14,7 @@ class Course(Base):
     author_id: Mapped[int] = mapped_column(nullable=False)
     title: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(String(4096), nullable=True)
+    total_lessons: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
     # cover:
     enrollments: Mapped[list['Enrollment']] = relationship(
         back_populates='course',
