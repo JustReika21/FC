@@ -5,6 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lesson.database.models import Lesson, LessonContent
 
 
+# Course repository stub returns 3 as default for functions as
+# get_lessons or for contents in get_full_lesson.
+# It helps test validators and service logic
+DEFAULT_MULTIPLE_VALUE = 3
+
+
 class LessonRepositoryStub:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -17,7 +23,7 @@ class LessonRepositoryStub:
         if course_id == 1:
             return [
                 Lesson(id=i, course_id=1, title=f'test {i}', position=i)
-                for i in range(1, 4)
+                for i in range(1, DEFAULT_MULTIPLE_VALUE + 1)
             ]
         return []
 
@@ -26,15 +32,11 @@ class LessonRepositoryStub:
             return True
         return False
 
-    def create_lesson_content(self, content: LessonContent) -> LessonContent:
-        content.id = 1
-        return content
-
     async def get_full_lesson(self, lesson_id: int) -> Lesson | None:
         if lesson_id == 1:
             contents = [
                 LessonContent(id=i, lesson_id=1, content=f'test {i}', type='TEXT', position=i)
-                for i in range(1, 4)
+                for i in range(1, DEFAULT_MULTIPLE_VALUE + 1)
             ]
             lesson = Lesson(
                 id=1,
@@ -44,4 +46,9 @@ class LessonRepositoryStub:
                 contents=contents
             )
             return lesson
+        return None
+
+    async def delete_lesson(self, lesson_id: int, course_id: int) -> int | None:
+        if lesson_id == 1 and course_id == 1:
+            return 1
         return None

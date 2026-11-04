@@ -1,14 +1,15 @@
 import json
 import aio_pika
 
-from course.services.course_service import CourseService
+from course.rabbitmq.course_event_service import CourseEventService
 
 
 class CourseDispatcher:
-    def __init__(self, course_service: CourseService):
+    def __init__(self, course_service: CourseEventService):
         self.course_service = course_service
         self.handlers = {
             'lesson.created': self.handle_lesson_created,
+            'lesson.deleted': self.handle_lesson_deleted,
         }
 
     async def dispatch(self, message: aio_pika.IncomingMessage) -> None:
@@ -23,5 +24,11 @@ class CourseDispatcher:
     async def handle_lesson_created(self, data: dict) -> None:
         await self.course_service.update_total_lessons(
             data.get('course_id'),
-            data.get('total_lessons'),
+            1
+        )
+
+    async def handle_lesson_deleted(self, data: dict) -> None:
+        await self.course_service.update_total_lessons(
+            data.get('course_id'),
+            -1
         )

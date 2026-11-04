@@ -3,30 +3,34 @@ from typing import List
 from sqlalchemy.exc import IntegrityError
 
 from lesson.clients.course_client import CourseClient
-from lesson.database.models import Lesson, LessonContent
-from lesson.exc.exceptions import LessonCreationError, LessonNotFound, \
-    LessonContentCreationError, PermissionDenied
-from lesson.repositories.repository import LessonRepository
+from lesson.database.models import Lesson
+from lesson.exc.exceptions import LessonCreationError, LessonNotFound, PermissionDenied
+from lesson.rabbitmq.producer import LessonProducer
+from lesson.repositories.lesson_repository import LessonRepository
 from lesson.schemas.schemas import LessonCreateRequest, LessonCreateResponse, \
-    LessonPreview, LessonContentCreateResponse, LessonContentCreateRequest, \
-    LessonFullView, CurrentUser
+    LessonPreview, LessonFullView, CurrentUser
 
 
 class LessonService:
-    def __init__(self, repo: LessonRepository, course_client: CourseClient):
+    def __init__(
+            self,
+            repo: LessonRepository,
+            course_client: CourseClient,
+            producer: LessonProducer,
+    ):
         self.repo = repo
         self.db = self.repo.db
 
         self.course_client = course_client
+
+        self.producer = producer
 
     async def create_lesson(
             self,
             data: LessonCreateRequest,
             user: CurrentUser
     ) -> LessonCreateResponse:
-        has_access = await self.course_client.has_access_to_course(data.course_id, user)
-        if has_access is not True:
-            raise PermissionDenied('У вас нет доступа для создания уроков в этом курсе')
+        await self.course_client.raise_if_has_no_access_to_course(data.course_id, user)
 
         raw_lesson = Lesson(
             course_id=data.course_id,
@@ -37,6 +41,12 @@ class LessonService:
         saved_lesson = await self._save_lesson(lesson)
 
         validated_lesson = LessonCreateResponse.model_validate(saved_lesson)
+
+        await self.producer.publish(
+            'lesson.created',
+            message={'course_id': data.course_id},
+        )
+
         return validated_lesson
 
     async def _save_lesson(self, lesson: Lesson):
@@ -56,42 +66,30 @@ class LessonService:
         ]
         return validated_lessons
 
-    async def create_lesson_content(
-            self,
-            lesson_id: int,
-            data: LessonContentCreateRequest
-    ) -> LessonContentCreateResponse:
-        await self.raise_if_lesson_is_not_exist(lesson_id)
-
-        raw_content = LessonContent(
-            lesson_id=lesson_id,
-            content=data.content,
-            type=data.type,
-            position=data.position,
-        )
-        content = self.repo.create_lesson_content(raw_content)
-        saved_content = await self._save_lesson_content(content)
-
-        validated_content = LessonContentCreateResponse.model_validate(saved_content)
-        return validated_content
-
-    async def raise_if_lesson_is_not_exist(self, lesson_id: int) -> None:
-        exist = await self.repo.is_lesson_exist(lesson_id)
-        if not exist:
-            raise LessonNotFound('Урок не найден')
-
-    async def _save_lesson_content(self, content: LessonContent):
-        try:
-            await self.db.commit()
-            await self.db.refresh(content)
-            return content
-        except IntegrityError:
-            await self.db.rollback()
-            raise LessonContentCreationError('Ошибка при создании урока')
-
     async def get_full_lesson(self, lesson_id: int) -> LessonFullView:
-        await self.raise_if_lesson_is_not_exist(lesson_id)
         lesson = await self.repo.get_full_lesson(lesson_id)
+        if not lesson:
+            raise LessonNotFound('Урок не найден')
 
         validated_lesson = LessonFullView.model_validate(lesson)
         return validated_lesson
+
+    async def delete_lesson(
+            self,
+            lesson_id: int,
+            course_id: int,
+            user: CurrentUser
+    ) -> None:
+        await self.course_client.raise_if_has_no_access_to_course(course_id, user)
+
+        deleted_lesson_id = await self.repo.delete_lesson(lesson_id, course_id)
+
+        if deleted_lesson_id is None:
+            raise LessonNotFound('Урок не найден')
+
+        await self.producer.publish(
+            'lesson.deleted',
+            message={'course_id': course_id},
+        )
+
+        await self.db.commit()

@@ -14,6 +14,10 @@ class LessonContentCreationError(LessonException):
     pass
 
 
+class LessonContentNotFound(LessonException):
+    pass
+
+
 class PermissionDenied(LessonException):
     pass
 

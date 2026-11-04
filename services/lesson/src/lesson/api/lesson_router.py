@@ -3,8 +3,7 @@ from typing import List
 from fastapi import APIRouter, status, Depends
 
 from lesson.schemas.schemas import LessonCreateResponse, LessonCreateRequest, \
-    LessonPreview, LessonContentCreateResponse, LessonContentCreateRequest, \
-    LessonFullView, CurrentUser
+    LessonPreview, LessonFullView, CurrentUser
 from lesson.services.lesson_service import LessonService
 from lesson.dependencies import get_lesson_service, get_current_user
 
@@ -36,19 +35,6 @@ async def get_lessons(
     return await service.get_lessons(course_id)
 
 
-@lesson_router.post(
-    '/{lesson_id}/content',
-    status_code=status.HTTP_201_CREATED,
-    response_model=LessonContentCreateResponse,
-)
-async def create_lesson_content(
-        lesson_id: int,
-        data: LessonContentCreateRequest,
-        service: LessonService = Depends(get_lesson_service),
-):
-    return await service.create_lesson_content(lesson_id, data)
-
-
 @lesson_router.get(
     '/{lesson_id}',
     status_code=status.HTTP_200_OK,
@@ -59,3 +45,17 @@ async def get_full_lesson(
         service: LessonService = Depends(get_lesson_service),
 ):
     return await service.get_full_lesson(lesson_id)
+
+
+@lesson_router.delete(
+    '/{lesson_id}',
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None
+)
+async def delete_lesson(
+        lesson_id: int,
+        course_id: int,
+        service: LessonService = Depends(get_lesson_service),
+        user: CurrentUser = Depends(get_current_user),
+):
+    return await service.delete_lesson(lesson_id, course_id, user)

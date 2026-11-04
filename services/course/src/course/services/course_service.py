@@ -42,11 +42,6 @@ class CourseService:
             await self.db.rollback()
             raise CourseCreationError('Ошибка создания курса')
 
-    async def update_total_lessons(self, course_id: int, total: int) -> int:
-        total = await self.repo.update_total_lessons(course_id, total)
-        await self.db.commit()
-        return total
-
     async def is_course_exist(self, course_id: int) -> bool:
         exist = await self.repo.is_course_exist(course_id)
         return exist

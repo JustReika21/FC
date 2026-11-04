@@ -1,7 +1,7 @@
 import httpx
 from httpx import AsyncClient, Response
 
-from lesson.exc.exceptions import CourseServiceError
+from lesson.exc.exceptions import CourseServiceError, PermissionDenied
 from lesson.schemas.schemas import CurrentUser
 
 
@@ -24,17 +24,25 @@ class CourseClient:
             status_code=response.status_code
         )
 
-
     async def is_course_exist(self, course_id: int) -> bool:
         response = await self._request('get', f'{self.BASE_URL}/{course_id}/exist')
         return response.json()
 
-    async def has_access_to_course(self, course_id: int, user: CurrentUser) -> bool:
+    async def raise_if_has_no_access_to_course(
+            self,
+            course_id: int,
+            user: CurrentUser
+    ) -> None:
         if user.role == 'admin':
-            return True
+            return
+
         response = await self._request(
             'get',
             f'{self.BASE_URL}/{course_id}/is_owner',
             params={'user_id': user.id}
         )
-        return response.json()
+        has_access = response.json()
+
+        if not has_access:
+            raise PermissionDenied('Вы не можете управлять данным курсом')
+        return

@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.db import async_session
 from course.rabbitmq.course_dsipatcher import CourseDispatcher
+from course.rabbitmq.course_event_repository import CourseEventRepository
+from course.rabbitmq.course_event_service import CourseEventService
 from course.rabbitmq.producer import CourseProducer
 from course.repositories.course_repository import CourseRepository
 from course.repositories.enrollment_repository import EnrollmentRepository
@@ -57,7 +59,7 @@ async def session_context():
         yield session
 
 
-def create_course_dispatcher(session: AsyncSession):
-    repository = CourseRepository(session)
-    service = CourseService(repository)
+async def create_course_dispatcher(session: AsyncSession):
+    repository = CourseEventRepository(session)
+    service = CourseEventService(repository)
     return CourseDispatcher(service)

@@ -22,19 +22,6 @@ async def create_course(
     return await service.create_course(data, user)
 
 
-@course_router.patch(
-    '/{course_id}/lessons',
-    response_model=int,
-    status_code=status.HTTP_200_OK,
-)
-async def update_total_lessons(
-        course_id: int,
-        total: int,
-        service: CourseService = Depends(get_course_service),
-):
-    return await service.update_total_lessons(course_id, total)
-
-
 @course_router.get(
     '',
     response_model=PaginatedCoursePreview,

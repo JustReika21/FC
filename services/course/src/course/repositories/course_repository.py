@@ -1,5 +1,4 @@
-
-from sqlalchemy import select, func, Sequence, delete, update
+from sqlalchemy import select, func, Sequence, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.models import Course
@@ -14,17 +13,6 @@ class CourseRepository:
     def create_course(self, course: Course) -> Course:
         self.db.add(course)
         return course
-
-    async def update_total_lessons(self, course_id: int, total: int) -> int:
-        stmt = (
-            update(Course)
-            .where(
-                Course.id == course_id,
-            )
-            .values(total_lessons=total)
-            .returning(total)
-        )
-        return await self.db.scalar(stmt)
 
     async def get_course(self, course_id: int) -> Course | None:
         stmt = select(Course).where(Course.id == course_id)
