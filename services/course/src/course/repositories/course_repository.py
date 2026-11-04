@@ -4,7 +4,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.models import Course
 
-
 COURSE_PER_PAGE = 10
 
 

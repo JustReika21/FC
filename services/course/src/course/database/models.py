@@ -1,5 +1,6 @@
-from sqlalchemy import String
-from sqlalchemy.orm import Mapped, mapped_column, DeclarativeBase
+from sqlalchemy import String, UniqueConstraint, SmallInteger
+from sqlalchemy.orm import Mapped, mapped_column, DeclarativeBase, relationship
+from sqlalchemy.sql.schema import ForeignKey
 
 
 class Base(DeclarativeBase):
@@ -14,9 +15,22 @@ class Course(Base):
     title: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(String(4096), nullable=True)
     # cover:
+    enrollments: Mapped[list['Enrollment']] = relationship(
+        back_populates='course',
+        order_by='Enrollment.id',
+        cascade='all, delete-orphan',
+    )
 
 
 class Enrollment(Base):
     __tablename__ = 'enrollment'
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(index=True, nullable=False)
+    course_id: Mapped[int] = mapped_column(ForeignKey('course.id'), nullable=False)
+    progress: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    course: Mapped['Course'] = relationship(back_populates='enrollments')
+
+    __table_args__ = (
+        UniqueConstraint('course_id', 'user_id', name='course_id_user_id_idx'),
+    )

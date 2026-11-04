@@ -2,7 +2,7 @@ from fastapi import APIRouter, status, Depends, Query
 
 from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
     CourseRead, PaginatedCoursePreview, CurrentUser
-from course.services.service import CourseService
+from course.services.course_service import CourseService
 from course.dependencies import get_course_service, get_current_user
 
 course_router = APIRouter()

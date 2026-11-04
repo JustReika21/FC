@@ -1,7 +1,7 @@
 import pytest
 
 from course.exc.exceptions import CourseNotFoundError
-from course.repositories.repository import COURSE_PER_PAGE
+from course.repositories.course_repository import COURSE_PER_PAGE
 from course.schemas.schemas import CourseCreateRequest
 from stubs.course_repository_stub import TOTAL_COURSES
 
@@ -42,15 +42,6 @@ class TestCourseService:
         courses = await course_service_with_repository_stub.get_courses(page)
 
         assert len(courses.courses) == expected
-
-    @pytest.mark.asyncio
-    async def test_delete_course_valid_by_owner(
-            self, course_service_with_repository_stub, create_course,
-            test_default_user
-    ):
-        course = await create_course()
-        await course_service_with_repository_stub.delete_course(course.id, test_default_user)
-
 
     @pytest.mark.asyncio
     async def test_delete_course_not_found(

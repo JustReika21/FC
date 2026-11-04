@@ -27,3 +27,16 @@ services:
     ports:
       - "5434:5432"
 
+  auth:
+    env_file:
+      - .env.test
+    volumes:
+      - ./services/auth/src:/app/src
+      - ./services/auth/alembic:/app/alembic
+      - ./services/auth/tests:/app/tests
+    ports:
+      - "8003:8000"
+
+  auth-db:
+    ports:
+      - "5435:5432"

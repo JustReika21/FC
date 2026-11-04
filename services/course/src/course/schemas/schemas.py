@@ -51,3 +51,9 @@ class CourseRead(CourseBase):
 class CurrentUser(CourseBase):
     id: int
     role: str = 'user'
+
+
+class EnrollmentResponse(CourseBase):
+    id: int
+    
+    model_config = ConfigDict(from_attributes=True)

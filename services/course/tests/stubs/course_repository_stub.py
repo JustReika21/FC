@@ -2,7 +2,7 @@ from sqlalchemy import Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.models import Course
-from course.repositories.repository import COURSE_PER_PAGE
+from course.repositories.course_repository import COURSE_PER_PAGE
 from course.schemas.schemas import CourseCreateRequest
 
 

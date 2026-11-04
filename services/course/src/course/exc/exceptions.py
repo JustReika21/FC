@@ -12,3 +12,11 @@ class CourseNotFoundError(CourseException):
 
 class PermissionDenied(CourseException):
     pass
+
+
+class EnrollmentCreationError(CourseException):
+    pass
+
+
+class EnrollmentNotFoundError(CourseException):
+    pass

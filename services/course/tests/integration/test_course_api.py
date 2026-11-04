@@ -4,6 +4,7 @@ from httpx import AsyncClient
 
 class TestAPI:
     API_PATH = 'api/v1/course'
+    NOT_EXISTING_COURSE_ID = 999
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -110,6 +111,39 @@ class TestAPI:
 
         data = response.json()
         assert len(data['courses']) == 1
+
+    @pytest.mark.asyncio
+    async def test_is_course_exist_success(self, client: AsyncClient, create_course):
+        course = await create_course()
+        response = await client.get(f'{self.API_PATH}/{course.id}/exist')
+        assert response.status_code == 200
+        assert response.json() is True
+
+    @pytest.mark.asyncio
+    async def test_is_course_exist_not_valid(self, client: AsyncClient, create_course):
+        response = await client.get(f'{self.API_PATH}/{self.NOT_EXISTING_COURSE_ID}/exist')
+        assert response.status_code == 200
+        assert response.json() is False
+
+    @pytest.mark.asyncio
+    async def test_is_course_owner_returns_true(self, client: AsyncClient, create_course):
+        course = await create_course(author_id=1)
+        response = await client.get(
+            f'{self.API_PATH}/{course.id}/is_owner',
+            params={'user_id': 1}
+        )
+        assert response.status_code == 200
+        assert response.json() is True
+
+    @pytest.mark.asyncio
+    async def test_is_course_owner_returns_false(self, client: AsyncClient, create_course):
+        course = await create_course(author_id=999)
+        response = await client.get(
+            f'{self.API_PATH}/{course.id}/is_owner',
+            params={'user_id': 1}
+        )
+        assert response.status_code == 200
+        assert response.json() is False
 
     @pytest.mark.asyncio
     async def test_delete_course_exist(self, client: AsyncClient, create_course):

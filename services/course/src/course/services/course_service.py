@@ -3,10 +3,9 @@ from sqlalchemy.exc import IntegrityError
 from course.database.models import Course
 from course.exc.exceptions import CourseCreationError, CourseNotFoundError, \
     PermissionDenied
-from course.repositories.repository import CourseRepository, COURSE_PER_PAGE
+from course.repositories.course_repository import CourseRepository, COURSE_PER_PAGE
 from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
     CourseRead, PaginatedCoursePreview, CoursePreview, CurrentUser
-
 
 class CourseService:
     def __init__(self, repo: CourseRepository):
