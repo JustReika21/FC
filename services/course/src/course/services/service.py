@@ -1,0 +1,69 @@
+from sqlalchemy.exc import IntegrityError
+
+from course.database.models import Course
+from course.exc.exceptions import CourseCreationError, CourseNotFoundError
+from course.repositories.repository import CourseRepository, COURSE_PER_PAGE
+from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
+    CourseRead, PaginatedCoursePreview, CoursePreview
+
+
+class CourseService:
+    def __init__(self, repo: CourseRepository):
+        self.repo = repo
+        self.db = self.repo.db
+
+    async def create_course(self, data: CourseCreateRequest) -> CourseCreateResponse:
+        raw_course = Course(
+            author_id=data.author_id,
+            title=data.title,
+            description=data.description,
+        )
+        course = self.repo.create_course(raw_course)
+        saved_course = await self._save_course(course)
+
+        validated_course = CourseCreateResponse.model_validate(saved_course)
+        return validated_course
+
+    async def _save_course(self, course: Course) -> Course:
+        try:
+            await self.db.commit()
+            await self.db.refresh(course)
+            return course
+
+        except IntegrityError:
+            await self.db.rollback()
+            raise CourseCreationError('Ошибка создания курса')
+
+    async def get_course(self, course_id: int) -> CourseRead:
+        course = await self.repo.get_course(course_id)
+
+        if not course:
+            raise CourseNotFoundError('Курс не найден')
+
+        validated_course = CourseRead.model_validate(course)
+        return validated_course
+
+    async def is_course_exist(self, course_id: int) -> bool:
+        exist = await self.repo.is_course_exist(course_id)
+        return exist
+
+    async def get_courses(self, page: int) -> PaginatedCoursePreview:
+        total_courses = await self.repo.get_total_courses()
+        courses = await self.repo.get_courses(page)
+
+        validated_courses = PaginatedCoursePreview(
+            courses=[CoursePreview.model_validate(course) for course in courses],
+            total=total_courses,
+            page=page,
+            limit=COURSE_PER_PAGE,
+            pages=(total_courses + COURSE_PER_PAGE - 1) // COURSE_PER_PAGE
+        )
+        return validated_courses
+
+    async def delete_course(self, course_id: int) -> None:
+        deleted_course_id = await self.repo.delete_course(course_id)
+
+        if deleted_course_id is None:
+            raise CourseNotFoundError('Курс не найден')
+
+        await self.db.commit()

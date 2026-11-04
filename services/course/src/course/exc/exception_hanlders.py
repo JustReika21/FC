@@ -1,0 +1,21 @@
+from starlette.responses import JSONResponse
+
+from course.exc.exceptions import CourseCreationError, CourseNotFoundError
+from fastapi import Request, status
+
+
+def course_creation_error(request: Request, exc: CourseCreationError):
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={'message': str(exc)}
+    )
+
+def course_not_found_error(request: Request, exc: CourseNotFoundError):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={'message': str(exc)}
+    )
+
+def register_course_exception_handlers(app):
+    app.add_exception_handler(CourseCreationError, course_creation_error)
+    app.add_exception_handler(CourseNotFoundError, course_not_found_error)

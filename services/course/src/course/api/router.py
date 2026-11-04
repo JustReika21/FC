@@ -1,0 +1,68 @@
+from fastapi import APIRouter, status, Depends, Query
+
+from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
+    CourseRead, PaginatedCoursePreview
+from course.services.service import CourseService
+from course.dependencies import get_course_service
+
+
+course_router = APIRouter()
+
+
+@course_router.post(
+    '',
+    response_model=CourseCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_course(
+        data: CourseCreateRequest,
+        service: CourseService = Depends(get_course_service),
+):
+    return await service.create_course(data)
+
+
+@course_router.get(
+    '',
+    response_model=PaginatedCoursePreview,
+    status_code=status.HTTP_200_OK,
+)
+async def get_courses(
+        page: int = Query(1, ge=1),
+        service: CourseService = Depends(get_course_service),
+):
+    return await service.get_courses(page)
+
+
+@course_router.get(
+    '/{course_id}',
+    response_model=CourseRead,
+    status_code=status.HTTP_200_OK,
+)
+async def get_course(
+        course_id: int,
+        service: CourseService = Depends(get_course_service),
+):
+    return await service.get_course(course_id)
+
+
+@course_router.get(
+    '/{course_id}/exist',
+    response_model=bool,
+    status_code=status.HTTP_200_OK,
+)
+async def is_course_exist(
+        course_id: int,
+        service: CourseService = Depends(get_course_service),
+):
+    return await service.is_course_exist(course_id)
+
+
+@course_router.delete(
+    '/{course_id}',
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_course(
+        course_id: int,
+        service: CourseService = Depends(get_course_service),
+):
+    return await service.delete_course(course_id)
