@@ -51,6 +51,6 @@ def register_auth_exception_handlers(app):
     app.add_exception_handler(UserLoginError, handle_user_login_error)
     app.add_exception_handler(UserCreationError, handle_user_creation_error)
     app.add_exception_handler(UserNotFound, handle_user_does_not_found)
-    app.add_exception_handler(InvalidToken, handle_user_does_not_found)
+    app.add_exception_handler(InvalidToken, handle_invalid_token)
     app.add_exception_handler(TokenNotFound, handle_token_not_found)
     app.add_exception_handler(TokenExpired, hande_token_expired)

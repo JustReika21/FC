@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy.orm import joinedload
+
 from auth.database.models import RefreshToken, User
 from auth.schemas.schemas import UserCreate, UserLogin
-from auth.services.utils import hash_password
+from auth.services.utils import hash_password, hash_token
 from auth.settings import settings
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,9 +16,8 @@ class UserRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def create_user(self, data: UserCreate) -> User:
-        password = hash_password(data.password)
-        user = User(name=data.name, password=password)
+    async def create_user(self, data: UserCreate, password_hash: bytes) -> User:
+        user = User(name=data.name, password=password_hash)
         self.db.add(user)
         return user
 
@@ -36,7 +37,7 @@ class UserRepository:
             select(RefreshToken.id)
             .where(RefreshToken.user_id == user_id)
             .order_by(RefreshToken.expires_at.desc())
-            .offset(MAX_REFRESH_TOKENS_PER_USER)
+            .offset(MAX_REFRESH_TOKENS_PER_USER - 1)
         )
 
         delete_stmt = (
@@ -49,7 +50,7 @@ class UserRepository:
     async def delete_refresh_token(self, token: str) -> None:
         stmt = (
             delete(RefreshToken)
-            .where(RefreshToken.token == token)
+            .where(RefreshToken.token == hash_token(token))
         )
         await self.db.execute(stmt)
 
@@ -59,7 +60,7 @@ class UserRepository:
         )
         refresh_token = RefreshToken(
             user_id=user_id,
-            token=token,
+            token=hash_token(token),
             expires_at=expires_at
         )
         self.db.add(refresh_token)
@@ -84,7 +85,7 @@ class UserRepository:
     async def get_refresh_token(self, token: str) -> RefreshToken | None:
         result = await self.db.execute(
             select(RefreshToken)
-            .where(RefreshToken.token == token)
+            .where(RefreshToken.token == hash_token(token))
         )
         token = result.scalar_one_or_none()
         return token

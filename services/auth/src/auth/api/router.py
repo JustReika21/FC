@@ -2,7 +2,8 @@ from auth.dependencies import get_user_service
 from auth.schemas.schemas import TokenInfo, UserCreate, UserLogin, UserRead
 from auth.services.service import UserService
 from auth.services.utils import (ACCESS_TOKEN_TYPE, create_access_token,
-                                 create_refresh_token, decode_jwt)
+                                 create_refresh_token, decode_jwt,
+                                 validate_token_type)
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -11,6 +12,13 @@ auth_router = APIRouter(tags=['Authentication'])
 
 security = HTTPBearer()
 
+REFRESH_COOKIE = dict(
+    key='refresh_token',
+    httponly=True,
+    secure=False,
+    samesite='lax',
+    path='/api/v1/auth',
+)
 
 @auth_router.post(
     '/register',
@@ -40,14 +48,7 @@ async def user_login(
 
     await user_service.save_refresh_token(user.id, refresh_token)
 
-    response.set_cookie(
-        key='refresh_token',
-        value=refresh_token,
-        httponly=True,
-        secure=True,
-        samesite='lax',
-        max_age=60 * 60 * 24 * 30,
-    )
+    response.set_cookie(value=refresh_token, max_age=60 * 60 * 24 * 30, **REFRESH_COOKIE)
 
     return TokenInfo(access_token=access_token, token_type="Bearer")
 
@@ -65,12 +66,7 @@ async def user_logout(
 
     await user_service.delete_refresh_token(refresh_token)
 
-    response.delete_cookie(
-        key='refresh_token',
-        httponly=True,
-        secure=False,
-        samesite='lax'
-    )
+    response.delete_cookie(**REFRESH_COOKIE)
 
 
 @auth_router.get(
@@ -103,30 +99,12 @@ async def refresh_jwt(
     return access_token
 
 
-@auth_router.get(
-    '/verify',
-    status_code=status.HTTP_200_OK
-)
-async def verify(
-        response: Response,
-        credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
-):
-    token = credentials.credentials
-
-    payload = decode_jwt(token)
-
-    response.headers['X-User-Id'] = str(payload['sub'])
-    return JSONResponse(content={'X-User-Id': str(payload["sub"])}, status_code=status.HTTP_200_OK)
-
-
-@auth_router.get(
-    '/wsverify',
-    status_code=status.HTTP_200_OK,
-    response_model=UserRead
-)
-async def websocket_verify(
-        refresh_token: str,
-        user_service: UserService = Depends(get_user_service)
-):
-    user = await user_service.validate_refresh_token_for_websocket(refresh_token)
-    return user
+@auth_router.get('/verify', status_code=status.HTTP_200_OK)
+async def verify(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    payload = decode_jwt(credentials.credentials)
+    validate_token_type(payload, ACCESS_TOKEN_TYPE)
+    data = {
+        'X-User-Id': str(payload.get('sub')),
+        'X-User-Role': str(payload.get('role')),
+    }
+    return JSONResponse(content=data, headers=data)
