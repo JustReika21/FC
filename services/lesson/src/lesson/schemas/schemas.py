@@ -1,6 +1,6 @@
 from typing import Annotated, List
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lesson.schemas.validators import ContentTypeValidator
 
@@ -33,6 +33,8 @@ class LessonContentCreateRequest(LessonBase):
     content: str
     type: ContentTypeValidator
     position: Annotated[int, Field(ge=0, le=100, default=1)]
+    conditions: str | None = None
+    default_code: str | None = None
 
 
 class LessonContentCreateResponse(LessonBase):
@@ -46,6 +48,8 @@ class LessonContent(LessonBase):
     content: str
     type: str
     position: int
+    conditions: str | None = None
+    default_code: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -57,6 +61,49 @@ class LessonFullView(LessonBase):
     contents: List[LessonContent]
 
     model_config = ConfigDict(from_attributes=True)
+    
+    
+class LessonTestCaseCreate(LessonBase):
+    input: str
+    output: str
+
+
+class LessonTestCaseRead(LessonTestCaseCreate):
+    id: int
+    position: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LessonTestCasePosition(LessonBase):
+    position: Annotated[int, Field(ge=1)]
+
+
+class LessonTestCaseWrite(LessonBase):
+    input: str | None = None
+    output: str | None = None
+    position: Annotated[int | None, Field(ge=1)] = None
+
+    model_config = ConfigDict(extra='forbid')
+
+    @model_validator(mode='after')
+    def validate_update_fields(self):
+        if not self.model_fields_set:
+            raise ValueError('Укажите хотя бы одно поле для обновления')
+        if any(
+            getattr(self, field) is None
+            for field in self.model_fields_set
+        ):
+            raise ValueError('Поля обновления не могут быть null')
+        return self
+
+
+class LessonTestCaseSetWrite(LessonBase):
+    test_cases: list[LessonTestCaseCreate] = Field(min_length=1)
+
+
+class LessonTestCaseSet(LessonBase):
+    test_cases: list[LessonTestCaseRead]
 
 
 class CurrentUser(LessonBase):

@@ -40,6 +40,15 @@ services:
       auth-db:
         condition: service_started
 
+  submission:
+    build:
+      context: services/submission
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      submission-db:
+        condition: service_started
+
   course-db:
     image: postgres:18
     environment:
@@ -67,8 +76,18 @@ services:
     volumes:
       - auth-data:/var/lib/postgresql
 
+  submission-db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${SUBMISSION_DB_ADMIN_NAME}
+      POSTGRES_USER: ${SUBMISSION_DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${SUBMISSION_DB_ADMIN_PASSWORD}
+    volumes:
+      - submission-data:/var/lib/postgresql
+
 volumes:
   rabbitmq-data:
   course-data:
   lesson-data:
   auth-data:
+  submission-data:

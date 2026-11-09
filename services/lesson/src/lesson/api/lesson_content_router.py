@@ -22,6 +22,7 @@ async def create_lesson_content(
 ):
     return await service.create_lesson_content(lesson_id, data, user)
 
+
 @lesson_content_router.delete(
     '/{content_id}',
     status_code=status.HTTP_204_NO_CONTENT,

@@ -12,10 +12,6 @@ class LessonContentRepository:
         self.db.add(content)
         return content
 
-    async def get_course_id_by_lesson_id(self, lesson_id: int) -> int | None:
-        stmt = select(Lesson.course_id).where(Lesson.id == lesson_id)
-        return await self.db.scalar(stmt)
-
     async def delete_lesson_content(
             self,
             content_id: int,

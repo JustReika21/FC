@@ -1,0 +1,100 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, status
+
+from lesson.dependencies import get_current_user, get_lesson_test_case_service
+from lesson.schemas.schemas import CurrentUser, LessonTestCaseSet, \
+    LessonTestCaseSetWrite, LessonTestCaseRead, LessonTestCaseWrite
+from lesson.services.lesson_test_case_service import LessonTestCaseService
+
+
+lesson_test_case_router = APIRouter()
+
+
+@lesson_test_case_router.post(
+    '',
+    response_model=LessonTestCaseSet,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_lesson_test_cases(
+    lesson_id: int,
+    lesson_content_id: Annotated[int, Path(alias='content_id')],
+    data: LessonTestCaseSetWrite,
+    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+    user: CurrentUser = Depends(get_current_user),
+) -> LessonTestCaseSet:
+    return await service.create_lesson_test_cases(lesson_id, lesson_content_id, data, user)
+
+
+@lesson_test_case_router.get(
+    '',
+    response_model=LessonTestCaseSet,
+    status_code=status.HTTP_200_OK,
+)
+async def get_all_lesson_test_cases(
+    lesson_id: int,
+    lesson_content_id: int,
+    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+    user: CurrentUser = Depends(get_current_user),
+) -> LessonTestCaseSet:
+    return await service.get_all_lesson_test_cases(lesson_id, lesson_content_id, user)
+
+
+@lesson_test_case_router.get(
+    '/preview',
+    response_model=LessonTestCaseSet,
+    status_code=status.HTTP_200_OK,
+)
+async def get_preview_lesson_test_cases(
+        lesson_id: int,
+        lesson_content_id: int,
+        service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+        user: CurrentUser = Depends(get_current_user),
+) -> LessonTestCaseSet:
+    return await service.get_preview_lesson_test_cases(
+        lesson_id,
+        lesson_content_id,
+        user,
+    )
+
+
+@lesson_test_case_router.patch(
+    '/{case_id}',
+    response_model=LessonTestCaseRead,
+    status_code=status.HTTP_200_OK,
+)
+async def update_lesson_test_case(
+    lesson_id: int,
+    lesson_content_id: int,
+    case_id: int,
+    data: LessonTestCaseWrite,
+    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+    user: CurrentUser = Depends(get_current_user),
+) -> LessonTestCaseRead:
+    return await service.update_lesson_test_case(
+        lesson_id,
+        lesson_content_id,
+        case_id,
+        data,
+        user,
+    )
+
+
+@lesson_test_case_router.delete(
+    '/{case_id}',
+    response_model=None,
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_lesson_test_case(
+    lesson_id: int,
+    lesson_content_id: int,
+    case_id: int,
+    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+    user: CurrentUser = Depends(get_current_user),
+) -> None:
+    await service.delete_lesson_test_case(
+        lesson_id,
+        lesson_content_id,
+        case_id,
+        user,
+    )

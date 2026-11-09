@@ -1,6 +1,13 @@
 import enum
 
-from sqlalchemy import String, SmallInteger, UniqueConstraint, Enum, ForeignKey
+from sqlalchemy import (
+    CheckConstraint,
+    Enum,
+    ForeignKey,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, DeclarativeBase, relationship
 
 
@@ -44,7 +51,33 @@ class LessonContent(Base):
         Enum(ContentType), default=ContentType.TEXT, nullable=False
     )
     position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    conditions: Mapped[str | None] = mapped_column(nullable=True)
+    default_code: Mapped[str | None] = mapped_column(nullable=True)
     lesson: Mapped['Lesson'] = relationship(back_populates='contents')
+    test_cases: Mapped[list['LessonTestCase']] = relationship(
+        back_populates='lesson_content',
+        order_by='LessonTestCase.position',
+        cascade='all, delete-orphan',
+    )
+
+
+class LessonTestCase(Base):
+    __tablename__ = 'lesson_test_case'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lesson_content_id: Mapped[int] = mapped_column(
+        ForeignKey('lesson_content.id', ondelete='CASCADE'),
+        nullable=False,
+        index=True,
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    input: Mapped[str] = mapped_column(nullable=False)
+    output: Mapped[str] = mapped_column(nullable=False)
+    lesson_content: Mapped['LessonContent'] = relationship(back_populates='test_cases')
+
+    __table_args__ = (
+        CheckConstraint('position > 0', name='lesson_test_case_position_positive'),
+    )
 
 
 class UserLessonComplete(Base):
@@ -54,4 +87,3 @@ class UserLessonComplete(Base):
         ForeignKey('lesson.id'), primary_key=True, index=True, nullable=False
     )
     course_id: Mapped[int] = mapped_column(primary_key=True)
-

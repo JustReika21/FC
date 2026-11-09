@@ -2,11 +2,12 @@ from sqlalchemy.exc import IntegrityError
 
 from lesson.clients.course_client import CourseClient
 from lesson.database.models import LessonContent
-from lesson.exc.exceptions import LessonNotFound, LessonContentCreationError, \
+from lesson.exc.exceptions import LessonContentCreationError, \
     LessonContentNotFound
 from lesson.repositories.lesson_content_repository import LessonContentRepository
 from lesson.schemas.schemas import LessonContentCreateResponse, \
     LessonContentCreateRequest, CurrentUser
+from lesson.services.lesson_access_service import LessonAccessService
 
 
 class LessonContentService:
@@ -14,11 +15,13 @@ class LessonContentService:
             self,
             repo: LessonContentRepository,
             course_client: CourseClient,
+            access_service: LessonAccessService,
     ):
         self.repo = repo
         self.db = self.repo.db
 
         self.course_client = course_client
+        self.access_service = access_service
 
     async def create_lesson_content(
             self,
@@ -26,16 +29,15 @@ class LessonContentService:
             data: LessonContentCreateRequest,
             user: CurrentUser
     ) -> LessonContentCreateResponse:
-        course_id = await self.repo.get_course_id_by_lesson_id(lesson_id)
-        if not course_id:
-            raise LessonNotFound('Урок не найден')
-        await self.course_client.raise_if_has_no_access_to_course(course_id, user)
+        await self.access_service.is_course_owner(lesson_id, user)
 
         raw_content = LessonContent(
             lesson_id=lesson_id,
             content=data.content,
             type=data.type,
             position=data.position,
+            conditions=data.conditions,
+            default_code=data.default_code,
         )
         content = self.repo.create_lesson_content(raw_content)
         saved_content = await self._save_lesson_content(content)
@@ -58,10 +60,7 @@ class LessonContentService:
             content_id: int,
             user: CurrentUser
     ) -> None:
-        course_id = await self.repo.get_course_id_by_lesson_id(lesson_id)
-        if not course_id:
-            raise LessonNotFound('Урок не найден')
-        await self.course_client.raise_if_has_no_access_to_course(course_id, user)
+        await self.access_service.is_course_owner(lesson_id, user)
 
         deleted_lesson_content_id = await self.repo.delete_lesson_content(
             content_id, lesson_id

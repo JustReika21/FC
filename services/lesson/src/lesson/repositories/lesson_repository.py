@@ -1,4 +1,4 @@
-from sqlalchemy import select, delete, func
+from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,28 +21,6 @@ class LessonRepository:
                 Lesson.course_id == course_id,
             )
             .options(selectinload(Lesson.contents))
-        )
-        return await self.db.scalar(stmt)
-
-    async def get_lesson_position(self, lesson_id: int) -> int | None:
-        stmt = (
-            select(Lesson.position)
-            .where(Lesson.id == lesson_id)
-        )
-        return await self.db.scalar(stmt)
-
-    async def get_total_completed_lessons(
-            self,
-            course_id: int,
-            user_id: int
-    ) -> int:
-        stmt = (
-            select(func.count())
-            .select_from(UserLessonComplete)
-            .where(
-                UserLessonComplete.course_id == course_id,
-                UserLessonComplete.user_id == user_id,
-            )
         )
         return await self.db.scalar(stmt)
 

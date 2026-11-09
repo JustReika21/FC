@@ -6,6 +6,7 @@ from lesson.exc.exceptions import LessonCreationError, LessonNotFound, \
     PermissionDenied, LessonCompletionError
 from lesson.rabbitmq.producer import LessonProducer
 from lesson.repositories.lesson_repository import LessonRepository
+from lesson.services.lesson_access_service import LessonAccessService
 from lesson.schemas.schemas import LessonCreateRequest, LessonCreateResponse, \
     LessonFullView, CurrentUser
 
@@ -16,20 +17,22 @@ class LessonService:
             repo: LessonRepository,
             course_client: CourseClient,
             producer: LessonProducer,
-    ):
+            access_service: LessonAccessService,
+    ): 
         self.repo = repo
         self.db = self.repo.db
 
         self.course_client = course_client
 
         self.producer = producer
+        self.access_service = access_service
 
     async def create_lesson(
             self,
             data: LessonCreateRequest,
             user: CurrentUser
     ) -> LessonCreateResponse:
-        await self.course_client.raise_if_has_no_access_to_course(data.course_id, user)
+        await self.course_client.raise_if_not_course_owner(data.course_id, user)
 
         raw_lesson = Lesson(
             course_id=data.course_id,
@@ -67,29 +70,21 @@ class LessonService:
         if not lesson:
             raise LessonNotFound('Урок не найден')
 
-        await self.has_access_to_lesson(lesson.id, course_id, user)
+        await self._has_access_to_lesson(lesson.id, course_id, user)
 
         validated_lesson = LessonFullView.model_validate(lesson)
         return validated_lesson
 
-    async def has_access_to_lesson(
+    async def _has_access_to_lesson(
             self,
             lesson_id: int,
             course_id: int,
             user: CurrentUser
     ) -> None:
-        enrolled = await self.course_client.is_user_enrolled(course_id, user.id)
-        if not enrolled:
-            raise PermissionDenied('Вы не записаны на курс')
-
-        lesson_position = await self.repo.get_lesson_position(lesson_id)
-        if not lesson_position:
-            raise LessonNotFound('Урок не найден')
-        
-        total_completed = await self.repo.get_total_completed_lessons(course_id, user.id)
-        if lesson_position > total_completed + 1:
-            raise PermissionDenied('Для начала завершите предыдущий урок')
-        return
+        await self.access_service.ensure_can_access_lesson(
+            lesson_id,
+            user,
+        )
 
     async def delete_lesson(
             self,
@@ -97,7 +92,7 @@ class LessonService:
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self.course_client.raise_if_has_no_access_to_course(course_id, user)
+        await self.course_client.raise_if_not_course_owner(course_id, user)
 
         deleted_lesson_id = await self.repo.delete_lesson(lesson_id, course_id)
 
@@ -117,7 +112,7 @@ class LessonService:
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self.has_access_to_lesson(lesson_id, course_id, user)
+        await self._has_access_to_lesson(lesson_id, course_id, user)
 
         completed_lesson = UserLessonComplete(
             lesson_id=lesson_id,

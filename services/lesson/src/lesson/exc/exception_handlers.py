@@ -4,7 +4,8 @@ from fastapi import Request, status
 
 from lesson.exc.exceptions import LessonCreationError, LessonNotFound, \
     LessonContentCreationError, PermissionDenied, CourseServiceError, \
-    LessonContentNotFound, LessonCompletionError
+    LessonContentNotFound, LessonCompletionError, LessonTestCasesNotFound, \
+    LessonTestCasesConflict
 
 
 def lesson_creation_error(request: Request, exc: LessonCreationError):
@@ -41,6 +42,20 @@ def lesson_completion_error(request: Request, exc: LessonCompletionError):
     )
 
 
+def lesson_test_cases_not_found(request: Request, exc: LessonTestCasesNotFound):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={'message': str(exc)}
+    )
+
+
+def lesson_test_cases_conflict(request: Request, exc: LessonTestCasesConflict):
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={'message': str(exc)}
+    )
+
+
 def permission_denied(request: Request, exc: PermissionDenied):
     return JSONResponse(
         status_code=status.HTTP_403_FORBIDDEN,
@@ -63,3 +78,5 @@ def register_lesson_exception_handlers(app):
     app.add_exception_handler(CourseServiceError, course_error)
     app.add_exception_handler(LessonContentNotFound, lesson_content_not_found_error)
     app.add_exception_handler(LessonCompletionError, lesson_completion_error)
+    app.add_exception_handler(LessonTestCasesNotFound, lesson_test_cases_not_found)
+    app.add_exception_handler(LessonTestCasesConflict, lesson_test_cases_conflict)

@@ -26,6 +26,15 @@ services:
     ports:
       - "8003:8000"
 
+  submission:
+    env_file:
+      - .env.dev
+    volumes:
+      - ./services/submission/src:/app/src
+      - ./services/submission/alembic:/app/alembic
+    ports:
+      - "8004:8000"
+
   course-db:
     ports:
       - "5433:5432"
@@ -37,3 +46,7 @@ services:
   auth-db:
     ports:
       - "5435:5432"
+
+  submission-db:
+    ports:
+      - "5436:5432"

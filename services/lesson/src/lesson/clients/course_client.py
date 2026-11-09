@@ -30,7 +30,7 @@ class CourseClient:
         response = await self._request('get', f'{self.BASE_COURSE_URL}/{course_id}/exist')
         return response.json()
 
-    async def raise_if_has_no_access_to_course(
+    async def raise_if_not_course_owner(
             self,
             course_id: int,
             user: CurrentUser
