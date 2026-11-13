@@ -1,5 +1,6 @@
 from lesson.clients.course_client import CourseClient
-from lesson.exc.exceptions import LessonNotFound, PermissionDenied
+from lesson.exc.exceptions import LessonNotFound, PermissionDenied, \
+    LessonContentNotFound
 from lesson.repositories.lesson_access_repository import LessonAccessRepository
 from lesson.schemas.schemas import CurrentUser
 
@@ -18,19 +19,31 @@ class LessonAccessService:
     async def ensure_can_access_lesson(
         self,
         lesson_id: int,
-        user: CurrentUser,
+        user_id: int,
     ) -> None:
         lesson = await self.repo.get_lesson_data(lesson_id)
         if lesson is None:
             raise LessonNotFound('Урок не найден')
 
-        enrolled = await self.course_client.is_user_enrolled(lesson.course_id, user.id)
+        enrolled = await self.course_client.is_user_enrolled(lesson.course_id, user_id)
         if not enrolled:
             raise PermissionDenied('Вы не записаны на курс')
 
         total_completed = await self.repo.get_total_completed_lessons(
             lesson.course_id,
-            user.id,
+            user_id,
         )
         if lesson.position > total_completed + 1:
             raise PermissionDenied('Для начала завершите предыдущий урок')
+
+    async def ensure_can_access_to_lesson_content(
+        self,
+        lesson_id: int,
+        lesson_content_id: int,
+        user_id: int,
+    ):
+        await self.ensure_can_access_lesson(lesson_id, user_id)
+
+        exists = await self.repo.is_lesson_content_exist(lesson_content_id, lesson_id)
+        if not exists:
+            raise LessonContentNotFound('Такой задачи не существует')

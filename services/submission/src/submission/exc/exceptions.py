@@ -1,2 +1,25 @@
 class SubmissionException(Exception):
     pass
+
+
+class SubmissionCreationError(SubmissionException):
+    pass
+
+
+class SubmissionAccessDenied(SubmissionException):
+    pass
+
+
+class SubmissionLessonNotFound(SubmissionException):
+    pass
+
+
+class SubmissionLessonServiceError(SubmissionException):
+    pass
+
+
+class LessonClientError(SubmissionException):
+    def __init__(self, message: str, status_code: int = 502):
+        self.message = message
+        self.status_code = status_code
+        super().__init__(message)

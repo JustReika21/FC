@@ -1,0 +1,2 @@
+class PythonRunnerException(Exception):
+    pass

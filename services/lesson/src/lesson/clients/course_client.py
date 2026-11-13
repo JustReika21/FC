@@ -22,7 +22,7 @@ class CourseClient:
             return response
 
         raise CourseServiceError(
-            message=response.json()['message'] or 'Ошибка сервиса курсов',
+            message=response.json().get('message') or 'Ошибка сервиса курсов',
             status_code=response.status_code
         )
 

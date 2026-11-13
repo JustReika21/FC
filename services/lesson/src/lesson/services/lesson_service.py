@@ -70,21 +70,10 @@ class LessonService:
         if not lesson:
             raise LessonNotFound('Урок не найден')
 
-        await self._has_access_to_lesson(lesson.id, course_id, user)
+        await self.access_service.ensure_can_access_lesson(lesson_id, user)
 
         validated_lesson = LessonFullView.model_validate(lesson)
         return validated_lesson
-
-    async def _has_access_to_lesson(
-            self,
-            lesson_id: int,
-            course_id: int,
-            user: CurrentUser
-    ) -> None:
-        await self.access_service.ensure_can_access_lesson(
-            lesson_id,
-            user,
-        )
 
     async def delete_lesson(
             self,
@@ -112,7 +101,7 @@ class LessonService:
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self._has_access_to_lesson(lesson_id, course_id, user)
+        await self.access_service.ensure_can_access_lesson(lesson_id, user)
 
         completed_lesson = UserLessonComplete(
             lesson_id=lesson_id,
@@ -135,3 +124,5 @@ class LessonService:
         except IntegrityError:
             await self.db.rollback()
             raise LessonCompletionError('Ошибка при завершении урока')
+
+

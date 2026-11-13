@@ -70,3 +70,12 @@ class LessonContentService:
             raise LessonContentNotFound('Контент урока не найден')
 
         await self.db.commit()
+
+    async def user_has_access_to_lesson_content(
+            self,
+            lesson_id: int,
+            lesson_content_id: int,
+            user_id: int,
+    ) -> bool:
+        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, lesson_content_id, user_id)
+        return True

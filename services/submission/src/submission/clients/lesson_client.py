@@ -1,0 +1,33 @@
+import httpx
+from httpx import AsyncClient, Response
+
+from submission.exc.exceptions import LessonClientError
+
+
+class LessonClient:
+    BASE_URL = 'http://lesson:8000/api/v1/lessons'
+
+    def __init__(self, client: AsyncClient):
+        self.client = client
+
+    async def _request(self, method: str, url: str, **kwargs) -> Response:
+        try:
+            response = await self.client.request(method, url, **kwargs)
+        except httpx.RequestError:
+            raise LessonClientError('Сервис уроков недоступен')
+
+        if response.is_success:
+            return response
+
+        raise LessonClientError(
+            message=response.json().get('message') or 'Ошибка сервиса уроков',
+            status_code=response.status_code,
+        )
+
+    async def has_access_to_lesson(self, lesson_id: int, lesson_content_id: int, user_id: int) -> bool:
+        response = await self._request(
+            'get',
+            f'{self.BASE_URL}/{lesson_id}/contents/{lesson_content_id}/has_access_to_content',
+            params={'user_id': user_id}
+        )
+        return response.json()

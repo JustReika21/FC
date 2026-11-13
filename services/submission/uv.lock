@@ -162,15 +162,6 @@ wheels = [
 ]
 
 [[package]]
-name = "fastapi-templater"
-version = "0.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/2b/c1/316218312c8dc97ddb8a0ee087610bc750d6a0e1e010863f4718b7cda2b9/fastapi_templater-0.1.0.tar.gz", hash = "sha256:b5aaa13ad7e98cd865fb122bad0a1ac9e8d57d365d73fd4becb509bee8f97935", size = 3498, upload-time = "2026-11-05T13:25:37.591Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a6/dd/abece41d2a649dba508d63c47d9fdb0f4068aeabae87ad33d6595bbeb7ef/fastapi_templater-0.1.0-py3-none-any.whl", hash = "sha256:eb7601ce4938a3fe6546ee43b61d37d29af0433595cff04b0597fdaf84328e91", size = 4071, upload-time = "2026-11-05T13:25:36.204Z" },
-]
-
-[[package]]
 name = "greenlet"
 version = "3.5.6"
 source = { registry = "https://pypi.org/simple" }
@@ -794,7 +785,6 @@ dependencies = [
     { name = "alembic" },
     { name = "asyncpg" },
     { name = "fastapi" },
-    { name = "fastapi-templater" },
     { name = "greenlet" },
     { name = "httpx" },
     { name = "pydantic" },
@@ -814,7 +804,6 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.19.1" },
     { name = "asyncpg", specifier = ">=0.31.0" },
     { name = "fastapi", specifier = ">=0.141.1" },
-    { name = "fastapi-templater", specifier = ">=0.1.0" },
     { name = "greenlet", specifier = ">=3.5.5" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "pydantic", specifier = ">=2.13.4" },

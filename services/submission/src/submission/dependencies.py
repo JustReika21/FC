@@ -1,8 +1,13 @@
-from fastapi import Depends
+from typing import Annotated
+
+from fastapi import Depends, Header
+from starlette.requests import HTTPConnection
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from submission.clients.lesson_client import LessonClient
 from submission.database.db import async_session
 from submission.repositories.submission_repository import SubmissionRepository
+from submission.schemas.schemas import CurrentUser
 from submission.services.submission_service import SubmissionService
 
 
@@ -11,8 +16,23 @@ async def get_session() -> AsyncSession:
         yield session
 
 
+def get_lesson_client(conn: HTTPConnection) -> LessonClient:
+    return LessonClient(conn.app.state.http_client)
+
+
 def get_submission_service(
     db: AsyncSession = Depends(get_session),
+    lesson_client: LessonClient = Depends(get_lesson_client),
 ) -> SubmissionService:
     repository = SubmissionRepository(db)
-    return SubmissionService(repository)
+    return SubmissionService(repository, lesson_client)
+
+
+async def get_current_user(
+    x_user_id: Annotated[int, Header(alias='X-User-ID')],
+    x_user_role: Annotated[str, Header(alias='X-User-Role')],
+) -> CurrentUser:
+    return CurrentUser(
+        id=x_user_id,
+        role=x_user_role,
+    )

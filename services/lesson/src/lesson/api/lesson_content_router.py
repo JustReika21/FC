@@ -35,3 +35,17 @@ async def delete_lesson_content(
         user: CurrentUser = Depends(get_current_user),
 ):
     return await service.delete_lesson_content(lesson_id, content_id, user)
+
+
+@lesson_content_router.get(
+    '/{content_id}/has_access_to_content',
+    status_code=status.HTTP_200_OK,
+    response_model=bool
+)
+async def user_has_access_to_lesson_content(
+        content_id: int,
+        lesson_id: int,
+        user_id: int,
+        service: LessonContentService = Depends(get_lesson_content_service),
+):
+    return await service.user_has_access_to_lesson_content(lesson_id, content_id, user_id)
