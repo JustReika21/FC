@@ -75,7 +75,7 @@ class LessonTestCaseService:
         lesson_content_id: int,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.ensure_can_access_lesson(lesson_id, user)
+        await self.access_service.ensure_can_access_lesson(lesson_id, user.id)
         cases = await self.repo.list_cases_for_content(lesson_content_id)
         if not cases:
             raise LessonTestCasesNotFound('Тест-кейсы не найдены')
@@ -87,7 +87,7 @@ class LessonTestCaseService:
         lesson_content_id: int,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.ensure_can_access_lesson(lesson_id, user)
+        await self.access_service.ensure_can_access_lesson(lesson_id, user.id)
         cases = await self.repo.list_preview_cases_for_content(lesson_content_id)
         return self._response(cases)
 

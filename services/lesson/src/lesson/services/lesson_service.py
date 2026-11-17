@@ -70,7 +70,7 @@ class LessonService:
         if not lesson:
             raise LessonNotFound('Урок не найден')
 
-        await self.access_service.ensure_can_access_lesson(lesson_id, user)
+        await self.access_service.ensure_can_access_lesson(lesson_id, user.id)
 
         validated_lesson = LessonFullView.model_validate(lesson)
         return validated_lesson
@@ -90,7 +90,7 @@ class LessonService:
 
         await self.producer.publish(
             'lesson.deleted',
-            message={'course_id': course_id},
+            message={'lesson_id': lesson_id, 'course_id': course_id},
         )
 
         await self.db.commit()
@@ -101,7 +101,7 @@ class LessonService:
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self.access_service.ensure_can_access_lesson(lesson_id, user)
+        await self.access_service.ensure_can_access_lesson(lesson_id, user.id)
 
         completed_lesson = UserLessonComplete(
             lesson_id=lesson_id,

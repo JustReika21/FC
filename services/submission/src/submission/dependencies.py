@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, Header
@@ -9,11 +10,26 @@ from submission.database.db import async_session
 from submission.repositories.submission_repository import SubmissionRepository
 from submission.schemas.schemas import CurrentUser
 from submission.services.submission_service import SubmissionService
+from submission.rabbitmq.event_repository import SubmissionEventRepository
+from submission.rabbitmq.event_service import SubmissionEventService
+from submission.rabbitmq.submission_dispatcher import SubmissionDispatcher
 
 
 async def get_session() -> AsyncSession:
     async with async_session() as session:
         yield session
+
+
+@asynccontextmanager
+async def session_context():
+    async with async_session() as session:
+        yield session
+
+
+def create_submission_dispatcher(session: AsyncSession) -> SubmissionDispatcher:
+    repository = SubmissionEventRepository(session)
+    service = SubmissionEventService(repository)
+    return SubmissionDispatcher(service)
 
 
 def get_lesson_client(conn: HTTPConnection) -> LessonClient:
