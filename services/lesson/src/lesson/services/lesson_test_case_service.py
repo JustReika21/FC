@@ -22,6 +22,14 @@ class LessonTestCaseService:
 
         self.access_service = access_service
 
+    def _response(self, cases) -> LessonTestCaseSet:
+        return LessonTestCaseSet(
+            test_cases=[
+                LessonTestCaseRead.model_validate(case)
+                for case in cases
+            ],
+        )
+
     async def create_lesson_test_cases(
         self,
         lesson_id: int,
@@ -112,10 +120,11 @@ class LessonTestCaseService:
             await self.repo.db.rollback()
             raise LessonTestCasesConflict('Не удалось удалить тест-кейс')
 
-    def _response(self, cases) -> LessonTestCaseSet:
-        return LessonTestCaseSet(
-            test_cases=[
-                LessonTestCaseRead.model_validate(case)
-                for case in cases
-            ],
-        )
+    async def get_lesson_test_cases_for_runner(
+            self,
+            lesson_content_id: int,
+    ) -> LessonTestCaseSet:
+        cases = await self.repo.list_cases_for_content(lesson_content_id)
+        if not cases:
+            raise LessonTestCasesNotFound('Тест-кейсы не найдены')
+        return self._response(cases)

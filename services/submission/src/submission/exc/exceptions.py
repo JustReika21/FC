@@ -18,6 +18,14 @@ class SubmissionLessonServiceError(SubmissionException):
     pass
 
 
+class SubmissionNotFound(SubmissionException):
+    pass
+
+
+class SubmissionUpdateError(SubmissionException):
+    pass
+
+
 class LessonClientError(SubmissionException):
     def __init__(self, message: str, status_code: int = 502):
         self.message = message

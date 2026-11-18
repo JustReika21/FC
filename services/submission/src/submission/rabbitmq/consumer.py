@@ -1,8 +1,7 @@
 from aio_pika import IncomingMessage
 from aio_pika.abc import AbstractQueue
 
-from submission.dependencies import session_context, \
-    create_submission_dispatcher
+from submission.dependencies import session_context, create_submission_dispatcher
 
 
 class Consumer:
@@ -22,4 +21,3 @@ class Consumer:
             async with session_context() as session:
                 dispatcher = create_submission_dispatcher(session)
                 await dispatcher.dispatch(message)
-

@@ -17,12 +17,17 @@ async def lifespan(app: FastAPI):
 
     await rabbit.connect()
     lesson_consumer = Consumer(queue=rabbit.lesson_queue)
+    result_consumer = Consumer(queue=rabbit.code_runner_result_queue)
+
     await lesson_consumer.start()
+    await result_consumer.start()
 
     yield
 
+    await result_consumer.stop()
     await lesson_consumer.stop()
     await rabbit.close()
+
     await app.state.http_client.aclose()
 
 

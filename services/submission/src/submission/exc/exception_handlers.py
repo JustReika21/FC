@@ -5,6 +5,7 @@ from submission.exc.exceptions import (
     SubmissionAccessDenied,
     SubmissionLessonNotFound,
     SubmissionLessonServiceError, LessonClientError, SubmissionCreationError,
+    SubmissionNotFound, SubmissionUpdateError,
 )
 
 
@@ -40,6 +41,20 @@ def lesson_client_error(request: Request, exc: LessonClientError):
     return JSONResponse(
         status_code=exc.status_code,
         content={'message': exc.message}
+    )
+
+
+def submission_not_found(request: Request, exc: SubmissionNotFound):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={'message': str(exc)},
+    )
+
+
+def submission_update_error(request: Request, exc: SubmissionUpdateError):
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={'message': str(exc)},
     )
 
 

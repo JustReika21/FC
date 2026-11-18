@@ -1,12 +1,10 @@
 from contextlib import asynccontextmanager
-
 from typing import Annotated
 
-from fastapi import Depends, Request, Header
+from fastapi import Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
 
-from lesson.clients import course_client
 from lesson.clients.course_client import CourseClient
 from lesson.database.db import async_session
 from lesson.rabbitmq.event_repository import LessonEventRepository

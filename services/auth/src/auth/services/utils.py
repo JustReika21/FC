@@ -56,7 +56,7 @@ def encode_jwt(payload: dict, expire_minutes: int = 15) -> str:
         **payload,
         'iat': now,
         'exp': now + timedelta(minutes=expire_minutes),
-        'jti': uuid.uuid4().hex,   # уникальность токена
+        'jti': uuid.uuid4().hex,
     }
     return jwt.encode(
         to_encode, _private_key(), algorithm=settings.auth_jwt.algorithm

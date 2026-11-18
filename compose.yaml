@@ -49,6 +49,15 @@ services:
       submission-db:
         condition: service_started
 
+  python-runner:
+    build:
+      context: services/python_runner
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    mem_limit: 2g
+    cpus: 2.0
+
   course-db:
     image: postgres:18
     environment:

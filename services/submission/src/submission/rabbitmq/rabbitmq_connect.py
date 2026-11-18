@@ -17,9 +17,11 @@ class RabbitMQ:
 
         self.lesson_exchange: AbstractExchange | None = None
         self.submission_exchange: AbstractExchange | None = None
+        self.code_runner_exchange: AbstractExchange | None = None
 
         self.lesson_queue: AbstractQueue | None = None
         self.submission_queue: AbstractQueue | None = None
+        self.code_runner_result_queue: AbstractQueue | None = None
 
     async def connect(self) -> None:
         self.connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
@@ -43,6 +45,11 @@ class RabbitMQ:
             type=ExchangeType.TOPIC,
             durable=True,
         )
+        self.code_runner_exchange = await self.channel.declare_exchange(
+            name='runner.events',
+            type=ExchangeType.TOPIC,
+            durable=True,
+        )
 
     async def _declare_queues(self) -> None:
         self.lesson_queue = await self.channel.declare_queue(
@@ -51,6 +58,10 @@ class RabbitMQ:
         )
         self.submission_queue = await self.channel.declare_queue(
             name='submission.queue',
+            durable=True,
+        )
+        self.code_runner_result_queue = await self.channel.declare_queue(
+            name='submission.code_runner.result.queue',
             durable=True,
         )
 
@@ -62,4 +73,8 @@ class RabbitMQ:
         await self.submission_queue.bind(
             self.submission_exchange,
             routing_key='submission.#',
+        )
+        await self.code_runner_result_queue.bind(
+            self.code_runner_exchange,
+            routing_key='submission.result',
         )

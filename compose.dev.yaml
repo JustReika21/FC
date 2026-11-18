@@ -35,6 +35,12 @@ services:
     ports:
       - "8004:8000"
 
+  python-runner:
+    env_file:
+      - .env.dev
+    volumes:
+      - ./services/python_runner/src:/app/src
+
   course-db:
     ports:
       - "5433:5432"

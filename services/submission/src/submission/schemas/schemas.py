@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from submission.database.models import Status
 
@@ -13,6 +13,14 @@ class SubmissionCreateRequest(SubmissionBase):
     lesson_id: int
     lesson_content_id: int
     code: str = Field(min_length=1)
+    language: str = Field(min_length=1)
+
+    @field_validator('language', mode='before')
+    @classmethod
+    def normalize_language(cls, value: str) -> str:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
 
 
 class SubmissionRead(SubmissionBase):
@@ -35,12 +43,11 @@ class SubmissionRead(SubmissionBase):
 
 class SubmissionResultUpdate(SubmissionBase):
     status: Status
-    execution_time_ms: int | None = Field(default=None, ge=0)
-    memory_bytes: int | None = Field(default=None, ge=0)
+    execution_time_ms: int
+    memory_bytes: int
+    total_passed: int
     error_message: str | None = None
-    total_passed: int = Field(default=0, ge=0)
-    failed_test_id: int | None = Field(default=None, gt=0)
-    completed_at: datetime | None = None
+    failed_test_id: int | None = None
 
 
 class CurrentUser(SubmissionBase):

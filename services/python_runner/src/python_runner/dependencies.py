@@ -1,18 +1,22 @@
-from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from python_runner.database.db import async_session
-from python_runner.repositories.python_runner_repository import PythonRunnerRepository
-from python_runner.services.python_runner_service import PythonRunnerService
-
-
-async def get_session() -> AsyncSession:
-    async with async_session() as session:
-        yield session
+from python_runner.clients.lesson_client import LessonClient
+from python_runner.rabbitmq.code_runner import PythonCodeRunner, SubprocessLimits
+from python_runner.rabbitmq.code_runner_dispatcher import PythonRunnerDispatcher
+from python_runner.rabbitmq.event_service import PythonRunnerEventService
+from python_runner.rabbitmq.producer import PythonRunnerProducer
+from python_runner.settings import settings
 
 
-def get_python_runner_service(
-    db: AsyncSession = Depends(get_session),
-) -> PythonRunnerService:
-    repository = PythonRunnerRepository(db)
-    return PythonRunnerService(repository)
+def create_python_runner_dispatcher(
+    lesson_client: LessonClient,
+    producer: PythonRunnerProducer,
+) -> PythonRunnerDispatcher:
+    limits = SubprocessLimits(
+        per_test_timeout_seconds=settings.PYTHON_RUNNER_PER_TEST_TIMEOUT_SECONDS,
+        total_timeout_seconds=settings.PYTHON_RUNNER_TOTAL_TIMEOUT_SECONDS,
+        max_request_bytes=settings.PYTHON_RUNNER_MAX_REQUEST_BYTES,
+        max_output_bytes=settings.PYTHON_RUNNER_MAX_OUTPUT_BYTES,
+        max_test_cases=settings.PYTHON_RUNNER_MAX_TEST_CASES,
+    )
+    code_runner = PythonCodeRunner(limits)
+    service = PythonRunnerEventService(lesson_client, producer, code_runner)
+    return PythonRunnerDispatcher(service)

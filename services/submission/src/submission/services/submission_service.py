@@ -3,27 +3,32 @@ from sqlalchemy.exc import IntegrityError
 from submission.clients.lesson_client import LessonClient
 
 from submission.database.models import Submission
-from submission.exc.exceptions import (
-    SubmissionAccessDenied,
-    SubmissionLessonNotFound,
-    SubmissionLessonServiceError, SubmissionCreationError,
-)
+from submission.exc.exceptions import SubmissionCreationError
 from submission.repositories.submission_repository import SubmissionRepository
-from submission.schemas.schemas import SubmissionCreateRequest, SubmissionRead, \
-    CurrentUser
+from submission.schemas.schemas import (
+    CurrentUser,
+    SubmissionCreateRequest,
+    SubmissionRead,
+)
+from submission.rabbitmq.producer import SubmissionProducer
 
 
 class SubmissionService:
-    def __init__(self, repo: SubmissionRepository, lesson_client: LessonClient):
+    def __init__(
+            self,
+            repo: SubmissionRepository,
+            lesson_client: LessonClient,
+            producer: SubmissionProducer,
+    ):
         self.repo = repo
         self.db = repo.db
-
         self.lesson_client = lesson_client
+        self.producer = producer
 
     async def create_submission(
-        self,
-        data: SubmissionCreateRequest,
-        user: CurrentUser,
+            self,
+            data: SubmissionCreateRequest,
+            user: CurrentUser,
     ) -> SubmissionRead:
         await self.lesson_client.has_access_to_lesson(data.lesson_id, data.lesson_content_id, user.id)
         last_attempt = await self.repo.get_last_attempt(data.lesson_content_id, user.id)
@@ -40,6 +45,15 @@ class SubmissionService:
         saved_submission = await self._save_submission(submission)
 
         validated_submission = SubmissionRead.model_validate(saved_submission)
+        await self.producer.publish(
+            f'submission.created.{data.language}',
+            message={
+                'submission_id': saved_submission.id,
+                'code': saved_submission.code,
+                'lesson_id': saved_submission.lesson_id,
+                'lesson_content_id': saved_submission.lesson_content_id,
+            },
+        )
         return validated_submission
 
 

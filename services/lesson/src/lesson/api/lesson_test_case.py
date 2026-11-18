@@ -2,7 +2,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, status
 
-from lesson.dependencies import get_current_user, get_lesson_test_case_service
+from lesson.dependencies import (
+    get_current_user,
+    get_lesson_test_case_service,
+)
 from lesson.schemas.schemas import CurrentUser, LessonTestCaseSet, \
     LessonTestCaseSetWrite, LessonTestCaseRead, LessonTestCaseWrite
 from lesson.services.lesson_test_case_service import LessonTestCaseService
@@ -17,11 +20,11 @@ lesson_test_case_router = APIRouter()
     status_code=status.HTTP_201_CREATED,
 )
 async def create_lesson_test_cases(
-    lesson_id: int,
-    lesson_content_id: Annotated[int, Path(alias='content_id')],
-    data: LessonTestCaseSetWrite,
-    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
-    user: CurrentUser = Depends(get_current_user),
+        lesson_id: int,
+        lesson_content_id: int,
+        data: LessonTestCaseSetWrite,
+        service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+        user: CurrentUser = Depends(get_current_user),
 ) -> LessonTestCaseSet:
     return await service.create_lesson_test_cases(lesson_id, lesson_content_id, data, user)
 
@@ -32,10 +35,10 @@ async def create_lesson_test_cases(
     status_code=status.HTTP_200_OK,
 )
 async def get_all_lesson_test_cases(
-    lesson_id: int,
-    lesson_content_id: int,
-    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
-    user: CurrentUser = Depends(get_current_user),
+        lesson_id: int,
+        lesson_content_id: int,
+        service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+        user: CurrentUser = Depends(get_current_user),
 ) -> LessonTestCaseSet:
     return await service.get_all_lesson_test_cases(lesson_id, lesson_content_id, user)
 
@@ -64,12 +67,12 @@ async def get_preview_lesson_test_cases(
     status_code=status.HTTP_200_OK,
 )
 async def update_lesson_test_case(
-    lesson_id: int,
-    lesson_content_id: int,
-    case_id: int,
-    data: LessonTestCaseWrite,
-    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
-    user: CurrentUser = Depends(get_current_user),
+        lesson_id: int,
+        lesson_content_id: int,
+        case_id: int,
+        data: LessonTestCaseWrite,
+        service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+        user: CurrentUser = Depends(get_current_user),
 ) -> LessonTestCaseRead:
     return await service.update_lesson_test_case(
         lesson_id,
@@ -86,15 +89,30 @@ async def update_lesson_test_case(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_lesson_test_case(
-    lesson_id: int,
-    lesson_content_id: int,
-    case_id: int,
-    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
-    user: CurrentUser = Depends(get_current_user),
+        lesson_id: int,
+        lesson_content_id: int,
+        case_id: int,
+        service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+        user: CurrentUser = Depends(get_current_user),
 ) -> None:
     await service.delete_lesson_test_case(
         lesson_id,
         lesson_content_id,
         case_id,
         user,
+    )
+
+
+@lesson_test_case_router.get(
+    '/test_cases_for_runner',
+    response_model=LessonTestCaseSet,
+    status_code=status.HTTP_200_OK,
+)
+async def get_lesson_test_cases_for_runner(
+    lesson_id: int,
+    lesson_content_id: int,
+    service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+) -> LessonTestCaseSet:
+    return await service.get_lesson_test_cases_for_runner(
+        lesson_content_id,
     )
