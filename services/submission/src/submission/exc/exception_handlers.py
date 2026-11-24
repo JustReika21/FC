@@ -63,3 +63,4 @@ def register_submission_exception_handlers(app):
     app.add_exception_handler(SubmissionLessonNotFound, submission_lesson_not_found)
     app.add_exception_handler(SubmissionLessonServiceError, submission_lesson_service_error)
     app.add_exception_handler(LessonClientError, lesson_client_error)
+    app.add_exception_handler(SubmissionNotFound, submission_not_found)

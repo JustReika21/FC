@@ -1,9 +1,6 @@
 services:
   rabbitmq:
     image: rabbitmq:4-management
-    ports:
-      - "5672:5672"
-      - "15672:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -52,11 +49,13 @@ services:
   python-runner:
     build:
       context: services/python_runner
+    devices:
+      - /dev/kvm:/dev/kvm
     depends_on:
       rabbitmq:
         condition: service_healthy
-    mem_limit: 2g
-    cpus: 2.0
+      lesson:
+        condition: service_started
 
   course-db:
     image: postgres:18

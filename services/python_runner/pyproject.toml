@@ -17,6 +17,7 @@ dependencies = [
     "uvicorn>=0.52.4",
     "httpx>=0.28.1",
     "aio-pika>=10.1.0",
+    "microsandbox==0.7.16",
 ]
 
 [dependency-groups]

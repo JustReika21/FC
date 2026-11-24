@@ -1,7 +1,7 @@
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from submission.database.models import Submission
+from submission.database.models import Status, Submission
 from submission.schemas.schemas import SubmissionResultUpdate
 
 
@@ -22,6 +22,10 @@ class SubmissionEventRepository:
             submission: Submission,
             result: SubmissionResultUpdate,
     ) -> Submission | None:
-        for field, value in result.model_dump(exclude_unset=True).items():
+        fields = result.model_dump(exclude_unset=True)
+        fields['wrong_answer_details'] = (
+            fields.get('wrong_answer_details') if result.status == Status.WRONG_ANSWER else None
+        )
+        for field, value in fields.items():
             setattr(submission, field, value)
         return submission

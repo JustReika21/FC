@@ -86,3 +86,5 @@ docker-compose.override.yml
 certs/
 apisix.crt
 apisix.key
+
+AGENTS.md

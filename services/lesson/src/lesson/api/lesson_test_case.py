@@ -107,6 +107,7 @@ async def delete_lesson_test_case(
     '/test_cases_for_runner',
     response_model=LessonTestCaseSet,
     status_code=status.HTTP_200_OK,
+    include_in_schema=False,
 )
 async def get_lesson_test_cases_for_runner(
     lesson_id: int,

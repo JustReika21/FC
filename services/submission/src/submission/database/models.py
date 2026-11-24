@@ -8,7 +8,7 @@ from sqlalchemy import (
     Enum,
     Index,
     Integer,
-    Text,
+    JSON,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -47,7 +47,8 @@ class Submission(Base):
         nullable=False,
         default=Status.RUNNING,
     )
-    failed_test_id: Mapped[int | None] = mapped_column(nullable=True)
+    failed_test_position: Mapped[int | None] = mapped_column(nullable=True)
+    wrong_answer_details: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

@@ -1,4 +1,11 @@
 services:
+  python-runner:
+    env_file:
+      - .env.test
+    devices: !reset []
+    environment:
+      PYTHON_RUNNER_EXECUTION_ENABLED: 'false'
+
   course:
     env_file:
       - .env.test

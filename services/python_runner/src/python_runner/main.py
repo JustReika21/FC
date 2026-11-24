@@ -4,35 +4,37 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 
 from python_runner.dependencies import create_python_runner_dispatcher
+from python_runner.execution.code_runner import PythonCodeRunner
 from python_runner.rabbitmq.consumer import Consumer
 from python_runner.rabbitmq.rabbitmq_connect import RabbitMQ
-from python_runner.clients.lesson_client import LessonClient
-from python_runner.rabbitmq.producer import PythonRunnerProducer
+from python_runner.settings import settings
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if not settings.PYTHON_RUNNER_EXECUTION_ENABLED:
+        yield
+        return
+
     app.state.http_client = AsyncClient(timeout=10)
+    code_runner = PythonCodeRunner()
+    await code_runner.check_runtime()
+
     rabbit = RabbitMQ()
-    app.state.rabbit = rabbit
-
     await rabbit.connect()
-    def dispatcher_factory():
-        return create_python_runner_dispatcher(
-            LessonClient(app.state.http_client),
-            PythonRunnerProducer(rabbit.runner_exchange),
-        )
-
-    submission_consumer = Consumer(
+    consumer = Consumer(
         queue=rabbit.submission_queue,
-        dispatcher_factory=dispatcher_factory,
+        dispatcher=create_python_runner_dispatcher(
+            app.state.http_client,
+            rabbit.runner_exchange,
+            code_runner,
+        ),
     )
-
-    await submission_consumer.start()
+    await consumer.start()
 
     yield
 
-    await submission_consumer.stop()
+    await consumer.stop()
     await rabbit.close()
     await app.state.http_client.aclose()
 

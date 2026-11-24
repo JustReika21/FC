@@ -2,13 +2,13 @@ import httpx
 from httpx import AsyncClient, Response
 
 from python_runner.exc.exceptions import LessonClientError
+from python_runner.settings import settings
 
 
 class LessonClient:
-    BASE_URL = 'http://lesson:8000/api/v1/lessons'
-
     def __init__(self, client: AsyncClient):
         self.client = client
+        self.base_url = f"{settings.LESSON_SERVICE_ORIGIN.rstrip('/')}/api/v1/lessons"
 
     async def _request(self, method: str, url: str, **kwargs) -> Response:
         try:
@@ -19,14 +19,11 @@ class LessonClient:
         if response.is_success:
             return response
 
-        raise LessonClientError(
-            message=response.json().get('message') or 'Ошибка сервиса уроков',
-            status_code=response.status_code,
-        )
+        raise LessonClientError(message='Ошибка сервиса уроков', status_code=response.status_code)
 
     async def get_lesson_test_cases(self, lesson_id: int, lesson_content_id: int) -> list:
         response = await self._request(
             'get',
-            f'{self.BASE_URL}/{lesson_id}/contents/{lesson_content_id}/test_cases/test_cases_for_runner'
+            f'{self.base_url}/{lesson_id}/contents/{lesson_content_id}/test_cases/test_cases_for_runner',
         )
         return response.json()['test_cases']

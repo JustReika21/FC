@@ -3,11 +3,12 @@ from sqlalchemy.exc import IntegrityError
 from submission.clients.lesson_client import LessonClient
 
 from submission.database.models import Submission
-from submission.exc.exceptions import SubmissionCreationError
+from submission.exc.exceptions import SubmissionCreationError, SubmissionNotFound
 from submission.repositories.submission_repository import SubmissionRepository
 from submission.schemas.schemas import (
     CurrentUser,
     SubmissionCreateRequest,
+    SubmissionPreview,
     SubmissionRead,
 )
 from submission.rabbitmq.producer import SubmissionProducer
@@ -24,6 +25,20 @@ class SubmissionService:
         self.db = repo.db
         self.lesson_client = lesson_client
         self.producer = producer
+
+    async def get_submission(self, submission_id: int, user: CurrentUser) -> SubmissionRead:
+        submission = await self.repo.get_owned_submission(submission_id, user.id)
+        if submission is None:
+            raise SubmissionNotFound('Решение не найдено')
+        return SubmissionRead.model_validate(submission)
+
+    async def submission_previews(
+            self,
+            lesson_content_id: int,
+            user: CurrentUser,
+    ) -> list[SubmissionPreview]:
+        previews = await self.repo.submission_previews(lesson_content_id, user.id)
+        return [SubmissionPreview.model_validate(preview) for preview in previews]
 
     async def create_submission(
             self,

@@ -23,6 +23,12 @@ class SubmissionCreateRequest(SubmissionBase):
         return value
 
 
+class WrongAnswerDetails(SubmissionBase):
+    input: str
+    expected_output: str
+    actual_output: str | None
+
+
 class SubmissionRead(SubmissionBase):
     id: int
     lesson_id: int
@@ -35,7 +41,18 @@ class SubmissionRead(SubmissionBase):
     error_message: str | None
     total_passed: int
     status: str
-    failed_test_id: int | None
+    failed_test_position: int | None
+    wrong_answer_details: WrongAnswerDetails | None = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SubmissionPreview(SubmissionBase):
+    id: int
+    lesson_content_id: int
+    attempt: int
+    status: Status
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -47,7 +64,8 @@ class SubmissionResultUpdate(SubmissionBase):
     memory_bytes: int
     total_passed: int
     error_message: str | None = None
-    failed_test_id: int | None = None
+    failed_test_position: int | None = None
+    wrong_answer_details: WrongAnswerDetails | None = None
 
 
 class CurrentUser(SubmissionBase):

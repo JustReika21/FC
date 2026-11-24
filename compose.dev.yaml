@@ -1,4 +1,9 @@
 services:
+  rabbitmq:
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+
   course:
     env_file:
       - .env.dev
@@ -15,7 +20,7 @@ services:
       - ./services/lesson/src:/app/src
       - ./services/lesson/alembic:/app/alembic
     ports:
-      - "8002:8000"
+      - "127.0.0.1:8002:8000"
 
   auth:
     env_file:
@@ -38,6 +43,7 @@ services:
   python-runner:
     env_file:
       - .env.dev
+    devices: !reset []
     volumes:
       - ./services/python_runner/src:/app/src
 

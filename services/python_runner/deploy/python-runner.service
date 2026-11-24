@@ -1,0 +1,27 @@
+[Unit]
+Description=Python submission runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=python-runner
+Group=python-runner
+SupplementaryGroups=kvm
+WorkingDirectory=/opt/fc/services/python_runner
+StateDirectory=python-runner
+StateDirectoryMode=0700
+Environment=MSB_HOME=/var/lib/python-runner
+EnvironmentFile=/etc/fc/python-runner.env
+ExecStart=/opt/fc/services/python_runner/.venv/bin/uvicorn python_runner.main:app --host 127.0.0.1 --port 8010
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
