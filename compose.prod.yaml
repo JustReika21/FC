@@ -1,0 +1,41 @@
+services:
+  gateway:
+    environment:
+      GATEWAY_SITE: ${API_DOMAIN:?Укажите публичное имя API}
+    ports:
+      - "80:80"
+      - "443:443"
+
+  rabbitmq:
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+
+  auth:
+    restart: unless-stopped
+    environment:
+      AUTH_DB_ADMIN_URL: ${AUTH_DB_ADMIN_URL:?}
+      REFRESH_COOKIE_SECURE: "true"
+
+  course:
+    restart: unless-stopped
+    environment:
+      COURSE_DB_ADMIN_URL: ${COURSE_DB_ADMIN_URL:?}
+      RABBITMQ_URL: ${RABBITMQ_URL:?}
+
+  lesson:
+    restart: unless-stopped
+    environment:
+      LESSON_DB_ADMIN_URL: ${LESSON_DB_ADMIN_URL:?}
+      RABBITMQ_URL: ${RABBITMQ_URL:?}
+
+  submission:
+    restart: unless-stopped
+    environment:
+      SUBMISSION_DB_ADMIN_URL: ${SUBMISSION_DB_ADMIN_URL:?}
+      RABBITMQ_URL: ${RABBITMQ_URL:?}
+
+  python-runner:
+    environment:
+      RABBITMQ_URL: ${RABBITMQ_URL:?}
+    command: ["uvicorn", "python_runner.main:app", "--host", "0.0.0.0", "--port", "8000"]

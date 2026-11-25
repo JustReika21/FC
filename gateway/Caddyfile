@@ -1,0 +1,74 @@
+{$GATEWAY_SITE:http://:8080} {
+	route {
+		request_header -X-User-ID
+		request_header -X-User-Role
+
+		@auth_post {
+			method POST
+			path_regexp ^/api/v1/auth/(register|login|refresh|logout)$
+		}
+		reverse_proxy @auth_post auth:8000
+
+		@auth_get {
+			method GET
+			path_regexp ^/api/v1/auth/me$
+		}
+		reverse_proxy @auth_get auth:8000
+
+		@course_get {
+			method GET
+			path_regexp ^/api/v1/(courses(/[0-9]+)?|enrollments/[0-9]+/progress)$
+		}
+		reverse_proxy @course_get course:8000
+
+		@course_post {
+			method POST
+			path_regexp ^/api/v1/(courses|enrollments/[0-9]+)$
+		}
+		reverse_proxy @course_post course:8000
+
+		@course_delete {
+			method DELETE
+			path_regexp ^/api/v1/courses/[0-9]+$
+		}
+		reverse_proxy @course_delete course:8000
+
+		@lesson_get {
+			method GET
+			path_regexp ^/api/v1/(courses/[0-9]+/lessons|lessons/[0-9]+(/contents/[0-9]+/test_cases(/preview)?)?)$
+		}
+		reverse_proxy @lesson_get lesson:8000
+
+		@lesson_post {
+			method POST
+			path_regexp ^/api/v1/lessons(/[0-9]+/(completed|contents(/[0-9]+/test_cases)?))?$
+		}
+		reverse_proxy @lesson_post lesson:8000
+
+		@lesson_delete {
+			method DELETE
+			path_regexp ^/api/v1/lessons/[0-9]+(/contents/[0-9]+(/test_cases/[0-9]+)?)?$
+		}
+		reverse_proxy @lesson_delete lesson:8000
+
+		@lesson_patch {
+			method PATCH
+			path_regexp ^/api/v1/lessons/[0-9]+/contents/[0-9]+/test_cases/[0-9]+$
+		}
+		reverse_proxy @lesson_patch lesson:8000
+
+		@submission_get {
+			method GET
+			path_regexp ^/api/v1/submissions/([0-9]+|preview)$
+		}
+		reverse_proxy @submission_get submission:8000
+
+		@submission_post {
+			method POST
+			path_regexp ^/api/v1/submissions/$
+		}
+		reverse_proxy @submission_post submission:8000
+
+		respond "Маршрут не найден" 404
+	}
+}

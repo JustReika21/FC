@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from starlette.requests import HTTPConnection
 
-from fastapi import Depends, Header
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.db import async_session
@@ -13,7 +13,7 @@ from course.repositories.course_repository import CourseRepository
 from course.repositories.enrollment_repository import EnrollmentRepository
 from course.schemas.schemas import CurrentUser
 from course.services.course_service import CourseService
-from typing import Annotated
+from platform_identity import Identity, authenticated_user
 
 from course.services.enrollment_service import EnrollmentService
 
@@ -43,14 +43,8 @@ def get_enrollment_service(
     return EnrollmentService(repository)
 
 
-async def get_current_user(
-    x_user_id: Annotated[int, Header(alias='X-User-ID')],
-    x_user_role: Annotated[str, Header(alias="X-User-Role")],
-) -> CurrentUser:
-    return CurrentUser(
-        id=x_user_id,
-        role=x_user_role,
-    )
+async def get_current_user(identity: Identity = Depends(authenticated_user)) -> CurrentUser:
+    return CurrentUser(id=identity.id, role=identity.role)
 
 
 @asynccontextmanager

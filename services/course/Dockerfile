@@ -1,19 +1,22 @@
-FROM python:3.14-slim AS base
+FROM python:3.14-slim AS runtime
 
-ENV PYTHONPATH=/app/src
-#    PYTHONDONTWRITEBYTECODE=1 \
-#    PYTHONUNBUFFERED=1 \
-
-
-WORKDIR /app
+WORKDIR /build/service
+ENV UV_PROJECT_ENVIRONMENT=/app/.venv \
+    PYTHONPATH=/app/src \
+    PATH="/app/.venv/bin:$PATH"
 
 RUN pip install --no-cache-dir uv
+COPY --from=identity . /packages/platform_identity
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-install-project --no-dev
+WORKDIR /app
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY src ./src
 
-COPY pyproject.toml uv.lock alembic.ini ./
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn course.main:app --host 0.0.0.0 --port 8000 --reload"]
 
-RUN uv pip install . --system --group dev
+FROM runtime AS test
+RUN uv sync --locked --no-install-project --group dev --project /build/service
 
-COPY src/course .
-
-CMD sh -c "alembic upgrade head && \
-           uvicorn course.main:app --host 0.0.0.0 --port 8000 --reload"
+FROM runtime AS production

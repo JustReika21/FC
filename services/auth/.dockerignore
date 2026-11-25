@@ -46,3 +46,5 @@ build/
 
 # Alembic cache (optional)
 alembic/versions/__pycache__/
+**/certs/
+**/*.key

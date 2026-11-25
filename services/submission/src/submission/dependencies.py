@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
-from typing import Annotated
+from platform_identity import Identity, authenticated_user
 
-from fastapi import Depends, Header
+from fastapi import Depends
 from starlette.requests import HTTPConnection
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,11 +50,5 @@ def get_submission_service(
     return SubmissionService(repository, lesson_client, producer)
 
 
-async def get_current_user(
-        x_user_id: Annotated[int, Header(alias='X-User-ID')],
-        x_user_role: Annotated[str, Header(alias='X-User-Role')],
-) -> CurrentUser:
-    return CurrentUser(
-        id=x_user_id,
-        role=x_user_role,
-    )
+async def get_current_user(identity: Identity = Depends(authenticated_user)) -> CurrentUser:
+    return CurrentUser(id=identity.id, role=identity.role)

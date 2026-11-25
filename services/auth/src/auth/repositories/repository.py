@@ -1,10 +1,9 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy.orm import joinedload
 
 from auth.database.models import RefreshToken, User
 from auth.schemas.schemas import UserCreate, UserLogin
-from auth.services.utils import hash_password, hash_token
+from auth.services.utils import hash_token
 from auth.settings import settings
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession

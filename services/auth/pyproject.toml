@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.14"
 dependencies = [
+    "platform-identity",
     "aio-pika>=9.5.8",
     "alembic>=1.17.2",
     "asyncpg>=0.31.0",
@@ -36,3 +37,6 @@ dev = [
 
 [tool.hatch.build]
 packages = ["src/auth"]
+
+[tool.uv.sources]
+platform-identity = { path = "../../packages/platform_identity" }

@@ -29,6 +29,7 @@ async def handle_user_does_not_found(request: Request, exc: UserNotFound):
 async def handle_invalid_token(request: Request, exc: InvalidToken):
     return JSONResponse(
         status_code=status.HTTP_401_UNAUTHORIZED,
+        headers={"WWW-Authenticate": "Bearer"},
         content={'detail': str(exc)},
     )
 
@@ -43,6 +44,7 @@ async def handle_token_not_found(request: Request, exc: TokenNotFound):
 async def hande_token_expired(request: Request, exc: TokenExpired):
     return JSONResponse(
         status_code=status.HTTP_401_UNAUTHORIZED,
+        headers={"WWW-Authenticate": "Bearer"},
         content={'detail': str(exc)},
     )
 

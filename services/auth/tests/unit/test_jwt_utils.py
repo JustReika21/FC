@@ -1,12 +1,36 @@
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
-from auth.database.models import User
+from auth.database.models import RoleNames, User
 from auth.exc.exceptions import TokenExpired, InvalidToken
 from auth.services import utils
 
 
+@pytest.fixture(scope='module', autouse=True)
+def jwt_keys(tmp_path_factory):
+    directory = tmp_path_factory.mktemp('jwt')
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private_path = directory / 'jwt-private.pem'
+    public_path = directory / 'jwt-public.pem'
+    private_path.write_bytes(private.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ))
+    public_path.write_bytes(private.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    ))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(utils.settings.auth_jwt, 'private_key_path', private_path)
+        patch.setattr(utils.settings, 'jwt_signing_kid', 'test')
+        patch.setenv('JWT_SIGNING_KID', 'test')
+        patch.setenv('JWT_PUBLIC_KEY_FILE', str(public_path))
+        utils._private_key.cache_clear()
+        yield
+        utils._private_key.cache_clear()
+
+
 class TestUtils:
-    BASE_USER_MODEL = User(id=1, name='test', password=b'12345')
+    BASE_USER_MODEL = User(id=1, name='test', password=b'12345', role=RoleNames.USER)
     def test_validate_token_type(self):
         payload = {'type': 'access'}
 
@@ -20,6 +44,7 @@ class TestUtils:
         payload = {
             'sub': '123',
             'name': 'test',
+            'role': 'user',
             'type': jwt_type,
         }
         encoded = utils.encode_jwt(payload)
@@ -32,7 +57,7 @@ class TestUtils:
 
     def test_decode_jwt_expired_token(self):
         token = utils.encode_jwt(
-            payload={'sub': '123'},
+            payload={'sub': '123', 'type': 'access'},
             expire_minutes=-1,
         )
 

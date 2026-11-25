@@ -7,6 +7,8 @@ services:
       PYTHON_RUNNER_EXECUTION_ENABLED: 'false'
 
   course:
+    build:
+      target: test
     env_file:
       - .env.test
     volumes:
@@ -21,6 +23,8 @@ services:
       - "5433:5432"
 
   lesson:
+    build:
+      target: test
     env_file:
       - .env.test
     volumes:
@@ -35,6 +39,8 @@ services:
       - "5434:5432"
 
   auth:
+    build:
+      target: test
     env_file:
       - .env.test
     volumes:
@@ -47,3 +53,7 @@ services:
   auth-db:
     ports:
       - "5435:5432"
+
+  submission:
+    env_file:
+      - .env.test

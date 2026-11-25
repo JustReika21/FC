@@ -49,8 +49,8 @@ async def test_memory_reports_peak_resident_bytes_of_python_process():
     test = [{'position': 1, 'input': '', 'output': ''}]
     baseline = await runner.run('pass', test)
     allocation = await runner.run('data = bytearray(b"x") * (24 * 1024 * 1024)', test)
-    assert baseline['status'] == allocation['status'] == 'accepted'
-    assert allocation['memory_bytes'] - baseline['memory_bytes'] >= 16 * 1024 * 1024
+    assert baseline.status == allocation.status == 'accepted'
+    assert allocation.memory_bytes - baseline.memory_bytes >= 16 * 1024 * 1024
 
 
 async def test_vm_is_unprivileged_and_cannot_see_host_files_or_network(tmp_path):

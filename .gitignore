@@ -88,3 +88,6 @@ apisix.crt
 apisix.key
 
 AGENTS.md
+
+# Local JWT keys
+/jwt/

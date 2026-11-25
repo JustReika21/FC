@@ -1,3 +1,4 @@
+from auth.settings import settings
 from auth.dependencies import get_user_service
 from auth.schemas.schemas import TokenInfo, UserCreate, UserLogin, UserRead
 from auth.services.service import UserService
@@ -15,7 +16,7 @@ security = HTTPBearer()
 REFRESH_COOKIE = dict(
     key='refresh_token',
     httponly=True,
-    secure=False,
+    secure=settings.refresh_cookie_secure,
     samesite='lax',
     path='/api/v1/auth',
 )

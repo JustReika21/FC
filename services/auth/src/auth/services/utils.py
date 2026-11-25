@@ -5,6 +5,7 @@ from functools import lru_cache
 
 import bcrypt
 import jwt
+from platform_identity import access_identity, decode_token
 from auth.database.models import User
 from auth.exc.exceptions import InvalidToken, TokenExpired
 from auth.settings import settings
@@ -17,11 +18,6 @@ REFRESH_TOKEN_TYPE = 'refresh'
 @lru_cache
 def _private_key() -> str:
     return settings.auth_jwt.private_key_path.read_text()
-
-
-@lru_cache
-def _public_key() -> str:
-    return settings.auth_jwt.public_key_path.read_text()
 
 
 def create_jwt(token_type: str, token_data: dict, expire_minutes: int) -> str:
@@ -47,7 +43,7 @@ def create_refresh_token(user: User) -> str:
 def validate_token_type(payload: dict, token_type: str) -> bool:
     if payload.get(TOKEN_TYPE_FIELD) == token_type:
         return True
-    raise InvalidToken('Invalid token type')
+    raise InvalidToken('Неверный тип токена')
 
 
 def encode_jwt(payload: dict, expire_minutes: int = 15) -> str:
@@ -59,22 +55,21 @@ def encode_jwt(payload: dict, expire_minutes: int = 15) -> str:
         'jti': uuid.uuid4().hex,
     }
     return jwt.encode(
-        to_encode, _private_key(), algorithm=settings.auth_jwt.algorithm
+        to_encode, _private_key(), algorithm="RS256",
+        headers={"kid": settings.jwt_signing_kid}
     )
 
 
 def decode_jwt(encoded: str | bytes) -> dict:
     try:
-        return jwt.decode(
-            encoded,
-            _public_key(),
-            algorithms=[settings.auth_jwt.algorithm],
-            options={'require': ['exp', 'sub', TOKEN_TYPE_FIELD]},
-        )
+        payload = decode_token(encoded)
+        if payload['type'] == ACCESS_TOKEN_TYPE:
+            access_identity(payload)
+        return payload
     except jwt.ExpiredSignatureError:
-        raise TokenExpired('Token is expired')
-    except jwt.InvalidTokenError:
-        raise InvalidToken('Invalid token')
+        raise TokenExpired('Срок действия токена истёк')
+    except (jwt.InvalidTokenError, TypeError, ValueError, OverflowError):
+        raise InvalidToken('Недействительный токен')
 
 
 def hash_token(token: str) -> str:

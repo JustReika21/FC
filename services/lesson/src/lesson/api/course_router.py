@@ -9,6 +9,7 @@ from lesson.dependencies import get_course_service
 course_router = APIRouter()
 
 
+@course_router.get('/{course_id}/lessons', response_model=List[LessonPreview])
 @course_router.get(
     '/{course_id}',
     status_code=status.HTTP_200_OK,

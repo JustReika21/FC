@@ -4,16 +4,12 @@ from auth.schemas.schemas import AuthBase
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-BASE_DIR = Path(__file__).resolve().parent
-
 ACCESS_TOKEN_TTL = 15
 REFRESH_TOKEN_TTL = 60 * 24 * 30
 
 
 class AuthJWT(AuthBase):
-    private_key_path: Path = BASE_DIR / 'certs/jwt-private.key'
-    public_key_path: Path = BASE_DIR / 'certs/jwt-public.key'
-    algorithm: str = 'RS256'
+    private_key_path: Path = Path('/run/secrets/jwt_private')
     access_token_expire_minutes: int = ACCESS_TOKEN_TTL
     refresh_token_expire_minutes: int = REFRESH_TOKEN_TTL
 
@@ -21,9 +17,12 @@ class AuthJWT(AuthBase):
 class Settings(BaseSettings):
     AUTH_DB_ADMIN_URL: str = 'postgresql+asyncpg://default:default@default-db:5432/default'
 
+    refresh_cookie_secure: bool = False
+    jwt_signing_kid: str = 'primary'
     auth_jwt: AuthJWT = AuthJWT()
 
     model_config = SettingsConfigDict(
+        env_nested_delimiter='__',
         env_file_encoding='utf-8',
         extra='ignore'
     )

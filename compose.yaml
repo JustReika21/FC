@@ -1,4 +1,19 @@
+x-jwt-public-key: &jwt-public-key
+  type: bind
+  source: ${JWT_KEYS_DIR}/jwt-public.pem
+  target: /run/jwt/jwt-public.pem
+  read_only: true
+  bind:
+    create_host_path: false
+
 services:
+  gateway:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    volumes:
+      - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
   rabbitmq:
     image: rabbitmq:4-management
     volumes:
@@ -11,8 +26,12 @@ services:
       start_period: 10s
 
   course:
+    volumes:
+      - *jwt-public-key
     build:
       context: services/course
+      additional_contexts:
+        identity: ./packages/platform_identity
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -20,8 +39,12 @@ services:
         condition: service_started
 
   lesson:
+    volumes:
+      - *jwt-public-key
     build:
       context: services/lesson
+      additional_contexts:
+        identity: ./packages/platform_identity
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -29,8 +52,14 @@ services:
         condition: service_started
 
   auth:
+    secrets:
+      - jwt_private
+    volumes:
+      - *jwt-public-key
     build:
       context: services/auth
+      additional_contexts:
+        identity: ./packages/platform_identity
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -38,8 +67,12 @@ services:
         condition: service_started
 
   submission:
+    volumes:
+      - *jwt-public-key
     build:
       context: services/submission
+      additional_contexts:
+        identity: ./packages/platform_identity
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -93,7 +126,12 @@ services:
     volumes:
       - submission-data:/var/lib/postgresql
 
+secrets:
+  jwt_private:
+    file: ${JWT_KEYS_DIR}/jwt-private.pem
+
 volumes:
+  caddy-data:
   rabbitmq-data:
   course-data:
   lesson-data:
