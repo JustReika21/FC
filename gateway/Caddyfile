@@ -69,6 +69,17 @@
 		}
 		reverse_proxy @submission_post submission:8000
 
+		@unknown_api path /api /api/*
+		respond @unknown_api "Маршрут не найден" 404
+
+		root * /srv/frontend
+		@assets path /assets /assets/*
+		file_server @assets
+		@navigation method GET HEAD
+		handle @navigation {
+			try_files {path} /index.html
+			file_server
+		}
 		respond "Маршрут не найден" 404
 	}
 }
