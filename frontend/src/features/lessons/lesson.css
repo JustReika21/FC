@@ -1,0 +1,14 @@
+.lesson-section { margin-top: clamp(1.75rem, 4vw, 3rem); }
+.lesson-section h2 { margin-bottom: 1.15rem; }
+.lessons {
+  margin: 0;
+  padding: .25rem clamp(1rem, 3vw, 2rem) .25rem 3.75rem;
+}
+.lessons li { padding: 1.1rem 0 1.1rem .5rem; overflow-wrap: anywhere; }
+.lessons li + li { border-top: 1px solid var(--line); }
+.lessons li::marker {
+  color: var(--copper);
+  font-size: .9rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}

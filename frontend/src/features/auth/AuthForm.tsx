@@ -33,16 +33,18 @@ export function AuthForm({ register = false }: { register?: boolean }) {
     }
   }
 
-  return <main className="form-panel">
-    <Link className="back" to="/">← К каталогу</Link>
-    <h1>{title}</h1>
-    {!register && state?.registeredName && <p role="status">Аккаунт создан. Войдите, чтобы продолжить.</p>}
-    <form onSubmit={submit}>
-      <label>Имя пользователя<input required autoComplete="username" value={name} onChange={e => setName(e.target.value)} /></label>
-      <label>Пароль<input required type="password" autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} /></label>
-      {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={pending || session.status === 'loading'}>{register ? 'Зарегистрироваться' : 'Войти'}</button>
-    </form>
-    <Link to={register ? '/login' : '/register'}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</Link>
+  return <main className="container account-page">
+    <Link className="glass-button back" to="/">← К каталогу</Link>
+    <section className="glass-panel form-panel" aria-labelledby="account-title">
+      <h1 id="account-title">{title}</h1>
+      {!register && state?.registeredName && <p className="form-message" role="status">Аккаунт создан. Войдите, чтобы продолжить.</p>}
+      <form onSubmit={submit}>
+        <label>Имя пользователя<input className="field" required autoComplete="username" value={name} onChange={e => setName(e.target.value)} /></label>
+        <label>Пароль<input className="field" required type="password" autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} /></label>
+        {error && <p className="form-message" role="alert">{error}</p>}
+        <button type="submit" disabled={pending || session.status === 'loading'}>{register ? 'Зарегистрироваться' : 'Войти'}</button>
+      </form>
+      <div className="form-footer"><Link to={register ? '/login' : '/register'}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</Link></div>
+    </section>
   </main>
 }

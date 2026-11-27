@@ -1,0 +1,40 @@
+.bar {
+  background: var(--nav-background);
+  border-bottom: 1px solid var(--nav-border);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+}
+.bar-inner, .actions { display: flex; align-items: center; flex-wrap: wrap; }
+.bar-inner {
+  gap: .25rem .5rem;
+  padding-block: .25rem;
+  font-size: .925rem;
+}
+
+.bar-inner :is(.glass-button, button) {
+  --control-opacity: 0;
+  --control-inset: 2px 0;
+  --control-rest-transform: scale(.94, .87);
+
+  padding: .35rem .75rem;
+}
+.bar-inner .brand {
+  gap: .4rem;
+  font-size: 1.2rem;
+  font-weight: 710;
+  letter-spacing: -.04em;
+}
+.brand img { display: block; width: 1.8rem; height: auto; }
+.actions {
+  min-width: 0;
+  margin-inline-start: auto;
+  justify-content: flex-end;
+  gap: .25rem;
+}
+
+@media (max-width: 30rem) {
+  .bar-inner { gap: .125rem; font-size: .875rem; }
+  .bar-inner :is(.glass-button, button) { padding-inline: .35rem; }
+  .brand img { width: 1.5rem; }
+  .actions { gap: .125rem; }
+}

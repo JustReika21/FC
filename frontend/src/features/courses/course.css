@@ -1,0 +1,8 @@
+.course-intro { padding: clamp(1.5rem, 4.5vw, 3.6rem); }
+.course-intro h1 { max-width: 24ch; }
+.course-intro p {
+  max-width: 68ch;
+  margin-top: 1rem;
+  color: var(--chestnut);
+  white-space: pre-line;
+}

@@ -80,7 +80,10 @@ it('после регистрации подставляет имя и вход�
   fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'test-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
   expect(await screen.findByRole('heading', { name: 'Каталог курсов' })).toBeTruthy()
-  expect(screen.getByText('Анна')).toBeTruthy()
+  const profile = screen.getByRole('link', { name: 'Профиль' })
+  expect(profile.getAttribute('href')).toBe('#')
+  expect(screen.getByRole('link', { name: 'Курсы' }).nextElementSibling).toBe(profile)
+  expect(profile.nextElementSibling).toBe(screen.getByRole('button', { name: 'Выйти' }))
   expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/me', expect.objectContaining({ headers: { Authorization: 'Bearer test-access' } }))
 })
 
@@ -98,7 +101,7 @@ it('оставляет каталог доступным во время вос�
   expect(await screen.findByRole('link', { name: 'Регистрация' })).toBeTruthy()
 })
 
-it('один раз обновляет токен после 401 и сохраняет имя при сбое выхода', async () => {
+it('один раз обновляет токен после 401 и сохраняет доступ к профилю при сбое выхода', async () => {
   let refreshes = 0
   let logouts = 0
   setup('/', (path, options) => {
@@ -108,7 +111,10 @@ it('один раз обновляет токен после 401 и сохран
   })
   fireEvent.click(await screen.findByRole('button', { name: 'Выйти' }))
   expect(await screen.findByText('Не удалось выйти.')).toBeTruthy()
-  expect(screen.getByText('Анна')).toBeTruthy()
+  const profile = screen.getByRole('link', { name: 'Профиль' })
+  expect(profile.getAttribute('href')).toBe('#')
+  expect(screen.getByRole('link', { name: 'Курсы' }).nextElementSibling).toBe(profile)
+  expect(profile.nextElementSibling).toBe(screen.getByRole('button', { name: 'Выйти' }))
   fireEvent.click(screen.getByRole('button', { name: 'Выйти' }))
   expect(await within(screen.getByRole('navigation')).findByRole('link', { name: 'Войти' })).toBeTruthy()
   expect(refreshes).toBe(2)
