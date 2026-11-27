@@ -24,40 +24,31 @@
   position: absolute;
   inset: var(--control-inset, 0);
   z-index: -1;
+  border: var(--glass-card-border);
   border-radius: inherit;
-  background-color: var(--control-fill, var(--button-fill));
+  background-color: var(--glass-card-fill);
   background-image: var(--glass-sheen);
-  box-shadow:
-    inset 0 0 0 1px rgb(255 241 217 / 26%),
-    inset 0 1px 2px var(--glass-rim-light, var(--glass-rim-light-rest)),
-    inset 0 -1px 2px rgb(144 77 23 / 13%),
-    0 3px 9px -3px rgb(123 67 22 / 25%);
-  -webkit-backdrop-filter: var(--glass-backdrop);
-  backdrop-filter: var(--glass-backdrop);
+  box-shadow: var(--panel-shadow);
   pointer-events: none;
   opacity: var(--control-opacity, 1);
 }
 
 :where(button:enabled, .glass-button):is(:focus-visible, :active)::before {
-  --glass-rim-light: var(--glass-rim-light-interactive);
-
+  border-color: #fff7e2;
   opacity: 1;
-  background-color: var(--control-interactive-fill, var(--button-fill-interactive));
 }
 
 @media (hover: hover) {
   :where(button:enabled, .glass-button):hover::before {
-    --glass-rim-light: var(--glass-rim-light-interactive);
-
+    border-color: #fff7e2;
     opacity: 1;
-    background-color: var(--control-interactive-fill, var(--button-fill-interactive));
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   :where(button, .glass-button)::before {
     transition: opacity 240ms ease-in-out, transform 320ms var(--ease-out),
-      background-color 240ms ease-in-out, box-shadow 240ms ease-in-out;
+      border-color 240ms ease-in-out;
   }
 
   :where(button, .glass-button):not(:hover, :focus-visible, :active)::before {

@@ -1,0 +1,235 @@
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useAuth, type SessionRequest } from '../auth/AuthProvider'
+import { useResource } from '../courses/useResource'
+import { LessonAttempts, LessonSubmissionLog, type Submission, type SubmissionPreview } from './LessonAttempts'
+import { useLessonDraft } from './useLessonDraft'
+import { useLessonRun } from './useLessonRun'
+
+type TestCase = { id: number; position: number; input: string; output: string }
+
+type LessonTaskProps = {
+  lessonId: number
+  contentId: number
+  request: SessionRequest
+  language: 'Python' | 'Java'
+  conditions: string | null
+  starterCode: string | null
+}
+
+function TestCasePreview({ lessonId, contentId, request }: Pick<LessonTaskProps, 'lessonId' | 'contentId' | 'request'>) {
+  const { result, retry } = useResource<{ test_cases: TestCase[] }>(
+    `/lessons/${lessonId}/contents/${contentId}/test_cases/preview`, request,
+  )
+
+  return <section className="lesson-test-cases">
+    <h4>Тест-кейсы</h4>
+    {result.status === 'loading' && <p role="status">Загружаем тест-кейсы…</p>}
+    {result.status === 'error' && <div className="lesson-feedback">
+      <p role="alert">Не удалось загрузить тест-кейсы.</p>
+      <button className="lesson-dialog-button" type="button" onClick={retry}>Повторить</button>
+    </div>}
+    {result.status === 'success' && (result.data.test_cases.length === 0 ? <p>Тест-кейсов пока нет.</p> :
+      <ol className="lesson-test-case-list" role="list">{result.data.test_cases.slice(0, 3).map(testCase =>
+        <li key={testCase.id}>
+          <h5>Тест-кейс {testCase.position}</h5>
+          <dl className="lesson-test-case-values">
+            <dt>Ввод</dt><dd><pre>{testCase.input}</pre></dd>
+            <dt>Ожидаемый вывод</dt><dd><pre>{testCase.output}</pre></dd>
+          </dl>
+        </li>,
+      )}</ol>)}
+  </section>
+}
+
+export function LessonTask({ lessonId, contentId, request, language, conditions, starterCode }: LessonTaskProps) {
+  const { session } = useAuth()
+  const userId = session.status === 'authenticated' ? session.userId : null
+  const initialCode = starterCode ?? ''
+  const { code, updateCode } = useLessonDraft(userId, lessonId, contentId, initialCode)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const motion = useRef<Animation | null>(null)
+  const closing = useRef(false)
+  const attemptButton = useRef<HTMLButtonElement>(null)
+  const attemptsToggle = useRef<HTMLButtonElement>(null)
+  const backToAttempts = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [showAttempts, setShowAttempts] = useState(false)
+  const [selected, setSelected] = useState<{ attempt: SubmissionPreview; showCode: boolean } | null>(null)
+  const selectedId = selected?.attempt.id ?? null
+  const { result: submission, retry: retrySubmission } = useResource<Submission>(
+    selectedId === null ? null : `/submissions/${selectedId}`, request,
+  )
+  const { state: runState, pending, run, retryCheck, attemptsRevision } = useLessonRun(lessonId, contentId, request, open)
+  const id = useId()
+  const titleId = `${id}-title`
+  const editorId = `${id}-editor`
+  const conditionsId = `${id}-conditions`
+  const attemptsId = `${id}-attempts`
+  const submissionCodeId = `${id}-submission-code`
+  const description = conditions?.trim()
+
+  useLayoutEffect(() => {
+    if (selectedId !== null) backToAttempts.current?.focus({ preventScroll: true })
+    else {
+      if (open && attemptButton.current) {
+        const target = attemptButton.current.isConnected ? attemptButton.current : attemptsToggle.current
+        target?.focus({ preventScroll: true })
+      }
+      attemptButton.current = null
+    }
+  }, [open, selectedId])
+
+  const closeTask = useCallback(() => {
+    const workspace = dialog.current
+    if (!workspace?.open || closing.current) return
+
+    const animation = motion.current
+    if (!animation?.currentTime) {
+      workspace.close()
+      return
+    }
+
+    closing.current = true
+    animation.reverse()
+    void animation.finished.then(() => workspace.close(), () => undefined)
+  }, [])
+
+  useLayoutEffect(() => {
+    const workspace = dialog.current
+    const opener = trigger.current
+    if (!open || !workspace || !opener) return
+
+    const lesson = opener.closest('main')
+    const navbar = document.querySelector('.bar')
+    function updateTop() {
+      workspace?.style.setProperty('--lesson-navbar-bottom', `${navbar?.getBoundingClientRect().bottom ?? 0}px`)
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault()
+        closeTask()
+      }
+    }
+
+    workspace.show()
+    updateTop()
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      motion.current = workspace.animate([
+        { opacity: 0, transform: 'translateY(8px) scale(.99)' },
+        { opacity: 1, transform: 'none' },
+      ], { duration: 220, easing: 'ease-in-out', fill: 'both' })
+    }
+    const observer = new ResizeObserver(updateTop)
+    if (navbar) observer.observe(navbar)
+    if (lesson) lesson.inert = true
+    document.addEventListener('keydown', closeOnEscape)
+
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('keydown', closeOnEscape)
+      motion.current?.cancel()
+      motion.current = null
+      closing.current = false
+      if (lesson) lesson.inert = false
+      opener.focus({ preventScroll: true })
+    }
+  }, [open, closeTask])
+
+  return <section className="glass-card">
+    <figure className="lesson-console">
+      <figcaption><span>Задание</span><span>{language} <span aria-hidden="true">↗</span></span></figcaption>
+      {description && <p className="lesson-task-conditions">{description}</p>}
+      {starterCode && <pre><code>{starterCode}</code></pre>}
+      <button className="lesson-console-trigger" type="button" aria-label={`Открыть задание — ${language}`}
+        aria-haspopup="dialog" aria-controls={id} ref={trigger} onClick={() => setOpen(true)} />
+    </figure>
+
+    {open && createPortal(<div className="lesson-task-dismiss-area" aria-hidden="true" onClick={closeTask} />, document.body)}
+    {createPortal(<dialog className="lesson-task-dialog" id={id} ref={dialog} aria-labelledby={titleId}
+      onClose={() => { setOpen(false); setShowAttempts(false); setSelected(null) }}>
+      <header className="lesson-dialog-header">
+        <h2 id={titleId}>Задание</h2>
+        <div className="lesson-dialog-actions">
+          <button className="lesson-run-button" type="button" aria-label="Запустить" title="Запустить"
+            disabled={pending || !code.trim() || selected?.showCode || language !== 'Python'} onClick={() => void run(code)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+          <button className="lesson-dialog-button lesson-reset-button" type="button" aria-label="Сбросить код" title="Вернуть начальный код"
+            disabled={code === initialCode || selected?.showCode} onClick={() => updateCode(initialCode)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7" />
+            </svg>
+          </button>
+        </div>
+        <button className="lesson-dialog-button" type="button" onClick={closeTask}>Закрыть</button>
+      </header>
+      <div className="lesson-workspace">
+        <section className="lesson-workspace-pane lesson-workspace-condition">
+          {selected ? <header className="lesson-workspace-heading lesson-workspace-switch lesson-submission-heading">
+            <button type="button" ref={backToAttempts} onClick={() => setSelected(null)}>← К попыткам</button>
+            <h3>Попытка №{selected.attempt.attempt}</h3>
+          </header> : <div className="lesson-workspace-heading lesson-workspace-switch" role="group" aria-label="Раздел задания">
+            <button type="button" aria-pressed={!showAttempts} aria-controls={conditionsId} onClick={() => setShowAttempts(false)}>Условие</button>
+            <button type="button" ref={attemptsToggle} aria-pressed={showAttempts} aria-controls={attemptsId} onClick={() => setShowAttempts(true)}>Попытки</button>
+          </div>}
+          <div className="lesson-workspace-details" id={conditionsId} tabIndex={0} hidden={showAttempts}>
+            <p className="lesson-workspace-description">{description || 'Условие пока не добавлено.'}</p>
+            {open && <TestCasePreview lessonId={lessonId} contentId={contentId} request={request} />}
+          </div>
+          <div className="lesson-workspace-details" id={attemptsId} tabIndex={0} hidden={!showAttempts || selected !== null}>
+            {open && showAttempts && <LessonAttempts key={attemptsRevision} contentId={contentId} request={request} onSelect={(attempt, button) => {
+              attemptButton.current = button
+              setSelected({ attempt, showCode: true })
+            }} />}
+          </div>
+          {selected && <div className="lesson-workspace-details" tabIndex={0}>
+            {submission.status === 'loading' && <p role="status">Загружаем попытку…</p>}
+            {submission.status === 'error' && <div className="lesson-feedback">
+              <p role="alert">Не удалось загрузить попытку.</p>
+              <button className="lesson-dialog-button" type="button" onClick={retrySubmission}>Повторить</button>
+            </div>}
+            {submission.status === 'success' && <LessonSubmissionLog submission={submission.data} />}
+          </div>}
+        </section>
+        <section className="lesson-workspace-pane">
+          {selected ? <div className="lesson-workspace-heading lesson-workspace-switch lesson-submission-heading">
+            <div className="lesson-code-switch" role="group" aria-label="Вкладки кода">
+              <button type="button" aria-pressed={!selected.showCode} aria-controls={editorId}
+                onClick={() => setSelected({ ...selected, showCode: false })}>Код</button>
+              <button type="button" aria-pressed={selected.showCode} aria-controls={submissionCodeId}
+                onClick={() => setSelected({ ...selected, showCode: true })}>Попытка №{selected.attempt.attempt}</button>
+            </div>
+            <span>{language}</span>
+          </div> : <label className="lesson-workspace-heading" htmlFor={editorId}><span>Код</span><span>{language}</span></label>}
+          <textarea className="lesson-workspace-editor" id={editorId} value={code} onChange={event => updateCode(event.target.value)}
+            aria-label={`Код — ${language}`} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" hidden={selected?.showCode} />
+          {selected && <pre className="lesson-workspace-editor lesson-submission-code" id={submissionCodeId} hidden={!selected.showCode}
+            tabIndex={0} aria-label={`Код попытки №${selected.attempt.attempt}`}><code>{submission.status === 'success' ? submission.data.code : ''}</code></pre>}
+        </section>
+        <section className="lesson-workspace-pane">
+          <h3 className="lesson-workspace-heading">Результат проверки</h3>
+          {runState.status === 'idle' && <p className="lesson-workspace-result">
+            {language === 'Python' ? 'Результатов пока нет.' : 'Запуск Java пока недоступен.'}
+          </p>}
+          {pending && <p className="lesson-workspace-result" role="status">
+            {runState.status === 'sending' ? 'Отправляем решение…' : 'Проверяем решение…'}
+          </p>}
+          {(runState.status === 'send-error' || runState.status === 'check-error') && <div className="lesson-workspace-details">
+            <div className="lesson-feedback">
+              <p role="alert">{runState.message}</p>
+              {runState.status === 'check-error' && <button className="lesson-dialog-button" type="button" onClick={retryCheck}>Повторить</button>}
+            </div>
+          </div>}
+          {runState.status === 'complete' && <div className="lesson-workspace-details" tabIndex={0} aria-live="polite">
+            <LessonSubmissionLog submission={runState.submission} />
+          </div>}
+        </section>
+      </div>
+    </dialog>, document.body)}
+  </section>
+}

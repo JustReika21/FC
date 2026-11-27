@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, post, request } from '../../shared/api/client'
 
-type Session = { status: 'loading' | 'guest' | 'error' } | { status: 'authenticated'; name: string }
+type SessionRequestOptions = Pick<RequestInit, 'method' | 'signal' | 'headers' | 'body'>
+export type SessionRequest = <T>(path: string, options?: SessionRequestOptions) => Promise<T>
+type Session = { status: 'loading' | 'guest' | 'error' } | { status: 'authenticated'; userId: number; name: string; request: SessionRequest }
 type Credentials = { name: string; password: string }
 type Token = { access_token: string }
 type Auth = {
@@ -21,27 +23,34 @@ export function useAuth() {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session>({ status: 'loading' })
-  const token = useRef<string | null>(null)
   const generation = useRef(Symbol())
 
   const identify = useCallback(async (accessToken: string, version: symbol) => {
     if (generation.current !== version) return
-    token.current = accessToken
-    const me = () => request<{ name: string }>('/auth/me', {
-      headers: { Authorization: `Bearer ${token.current}` },
-    })
-    let user
-    try {
-      user = await me()
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) throw error
-      if (generation.current !== version) return
-      const renewed = await request<Token>('/auth/refresh', post())
-      if (generation.current !== version) return
-      token.current = renewed.access_token
-      user = await me()
+    const authenticatedRequest: SessionRequest = async <T,>(path: string, options: SessionRequestOptions = {}) => {
+      const { signal } = options
+      const send = () => {
+        const headers = new Headers(options.headers)
+        headers.set('Authorization', `Bearer ${accessToken}`)
+        return request<T>(path, { ...options, headers })
+      }
+      try {
+        return await send()
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 401) || generation.current !== version || signal?.aborted) throw error
+        const renewed = await request<Token>('/auth/refresh', { ...post(), signal }).catch(cause => {
+          if (generation.current === version && cause instanceof ApiError && [401, 404].includes(cause.status)) {
+            setSession({ status: 'guest' })
+          }
+          throw cause
+        })
+        if (generation.current !== version || signal?.aborted) throw error
+        accessToken = renewed.access_token
+        return send()
+      }
     }
-    if (generation.current === version) setSession({ status: 'authenticated', name: user.name })
+    const user = await authenticatedRequest<{ id: number; name: string }>('/auth/me')
+    if (generation.current === version) setSession({ status: 'authenticated', userId: user.id, name: user.name, request: authenticatedRequest })
   }, [])
 
   const restore = useCallback(async () => {
@@ -53,7 +62,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await identify(result.access_token, version)
     } catch (error) {
       if (generation.current !== version) return
-      token.current = null
       const expired = error instanceof ApiError && [401, 404].includes(error.status)
       setSession({ status: expired ? 'guest' : 'error' })
     }
@@ -79,7 +87,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function logout() {
     await request<void>('/auth/logout', post())
     generation.current = Symbol()
-    token.current = null
     setSession({ status: 'guest' })
   }
 

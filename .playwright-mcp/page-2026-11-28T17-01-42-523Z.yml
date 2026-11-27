@@ -1,0 +1,12 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - navigation "Основная навигация" [ref=e4]:
+      - link "FC" [ref=e5] [cursor=pointer]:
+        - /url: /
+      - generic [ref=e6]:
+        - link "Курсы" [ref=e7] [cursor=pointer]:
+          - /url: /
+        - status [ref=e8]: Проверяем вход…
+  - main [ref=e9]:
+    - heading "Каталог курсов" [level=1] [ref=e10]
+    - status [ref=e11]: Загружаем курсы…

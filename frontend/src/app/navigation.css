@@ -1,13 +1,20 @@
 .bar {
+  --navbar-offset: clamp(.625rem, 2vw, 1.25rem);
+
+  width: 90%;
+  margin-inline: auto;
+  margin-block-start: var(--navbar-offset);
+  border: 1px solid var(--nav-border);
+  border-radius: 1.5rem;
   background: var(--nav-background);
-  border-bottom: 1px solid var(--nav-border);
+  box-shadow: var(--panel-shadow), 0 12px 24px -12px rgb(96 57 31 / 32%);
   -webkit-backdrop-filter: var(--glass-backdrop);
   backdrop-filter: var(--glass-backdrop);
 }
 .bar-inner, .actions { display: flex; align-items: center; flex-wrap: wrap; }
 .bar-inner {
   gap: .25rem .5rem;
-  padding-block: .25rem;
+  padding: .25rem clamp(.375rem, 1.5vw, 1rem);
   font-size: .925rem;
 }
 
@@ -37,4 +44,10 @@
   .bar-inner :is(.glass-button, button) { padding-inline: .35rem; }
   .brand img { width: 1.5rem; }
   .actions { gap: .125rem; }
+}
+
+@media (max-width: 22rem) {
+  .bar-inner { padding-inline: .3125rem; }
+  .bar-inner .brand { gap: .25rem; font-size: 1.0625rem; }
+  .bar-inner :is(.glass-button, button) { padding-inline: .25rem; }
 }

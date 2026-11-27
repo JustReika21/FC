@@ -2,19 +2,21 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from auth.schemas.validators import NAME, PASSWORD
+
 
 class AuthBase(BaseModel):
     pass
 
 
 class UserCreate(AuthBase):
-    name: str
-    password: str
+    name: NAME
+    password: PASSWORD
 
 
 class UserLogin(AuthBase):
-    name: str
-    password: str
+    name: NAME
+    password: PASSWORD
 
 
 class UserRead(AuthBase):
@@ -33,4 +35,3 @@ class RefreshTokenCreate(AuthBase):
     user_id: int
     token: str
     expires_at: datetime
-

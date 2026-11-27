@@ -7,6 +7,15 @@
   backdrop-filter: var(--glass-backdrop);
 }
 
+.glass-card {
+  min-width: 0;
+  padding: clamp(.875rem, 2.5vw, 1.5rem);
+  border: var(--glass-card-border);
+  border-radius: var(--panel-radius);
+  background: var(--glass-sheen), var(--glass-card-fill);
+  box-shadow: var(--panel-shadow);
+}
+
 .notice, .missing { padding: var(--panel-padding); }
 .notice { color: var(--muted); }
 .notice > * + * { margin-top: .85rem; }

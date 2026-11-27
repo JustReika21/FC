@@ -41,6 +41,11 @@ class EnrollmentService:
         enrolled = await self.repo.is_user_enrolled(course_id, user_id)
         return bool(enrolled)
 
+    async def get_total_completed_lessons(self, course_id: int, user: CurrentUser) -> int:
+        total_completed = await self.repo.get_total_total_completed_lessons(course_id, user.id)
+
+        return total_completed
+
     async def get_enrollment_progress(self, course_id: int, user: CurrentUser) -> float:
         data = await self.repo.get_enrollment_progress_data(course_id, user.id)
 

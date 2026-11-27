@@ -16,25 +16,23 @@ docker compose --env-file .env.dev -f compose.yaml -f compose.dev.yaml up -d --b
 
 ## Фронтенд
 
-После запуска dev-стека откройте каталог на `http://127.0.0.1:8080/`. Caddy раздаёт сборку React и проксирует запросы к `/api/v1`. Карточка курса и список уроков доступны гостям. После входа имя в меню восстанавливается при обновлении страницы через refresh-cookie.
-
-Для разработки с горячей перезагрузкой оставьте dev-стек запущенным и выполните из корня проекта с Node.js 24 и npm:
+В dev-стеке Caddy раздаёт `frontend/dist` на `http://127.0.0.1:8080/` из каталога `./frontend`, подключённого к контейнеру. Соберите фронтенд из корня проекта с Node.js 24 и npm:
 
 ```sh
 cd frontend
 npm ci
-npm run dev
+npm run build
 ```
 
-Откройте адрес, напечатанный Vite (по умолчанию `http://127.0.0.1:5173`). Vite передаёт запросы `/api` локальному Caddy. Проверки из каталога `frontend/`:
+Для автоматической пересборки запустите `npm run build -- --watch` из `frontend/`. После пересборки обновите страницу в браузере. Перезапуск шлюза при изменении фронтенда не требуется.
+
+Проверки из каталога `frontend/` с Node.js 24 и npm:
 
 ```sh
 npm run lint
 npm run test
 npm run build
 ```
-
-Чтобы обновить сборку на порту 8080, выполните из корня проекта `docker compose --env-file .env.dev -f compose.yaml -f compose.dev.yaml up -d --build gateway`. Используйте то же имя Compose-проекта, с которым запущен dev-стек.
 
 ## Production на одном доверенном Compose-хосте
 

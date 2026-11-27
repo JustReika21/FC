@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider'
 import { AuthForm } from '../features/auth/AuthForm'
 import { CatalogPage, CoursePage } from '../features/courses/Courses'
+import { LessonPage } from '../features/lessons/LessonPage'
 
 function Navbar() {
   const { session, logout, restore } = useAuth()
@@ -13,7 +14,7 @@ function Navbar() {
     setFailed(false)
     try { await logout() } catch { setFailed(true) } finally { setPending(false) }
   }
-  return <header className="bar"><nav className="container bar-inner" aria-label="Основная навигация">
+  return <header className="bar"><nav className="bar-inner" aria-label="Основная навигация">
     <Link to="/" className="glass-button brand"><img src="/favicon.svg" alt="" width="36" height="36" />FC</Link>
     <div className="actions">
       {session.status === 'authenticated' && failed && <span role="alert">Не удалось выйти.</span>}
@@ -38,6 +39,7 @@ export function App() {
   return <AuthProvider><Navbar /><Routes>
     <Route path="/" element={<CatalogPage />} />
     <Route path="/courses/:courseId" element={<CoursePage />} />
+    <Route path="/courses/:courseId/lessons/:lessonId" element={<LessonPage />} />
     <Route path="/login" element={<AccountPage />} />
     <Route path="/register" element={<AccountPage register />} />
     <Route path="*" element={<main className="container"><section className="glass-panel missing">

@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.models import Enrollment, Course
-from course.schemas.schemas import EnrollmentProgressData
+from course.schemas.schemas import EnrollmentProgressData, CurrentUser
 
 
 class EnrollmentRepository:
@@ -23,6 +23,16 @@ class EnrollmentRepository:
             .exists()
         )
         return await self.db.scalar(stmt)
+
+    async def get_total_total_completed_lessons(self, course_id: int, user_id: int) -> int:
+        stmt = (
+            select(Enrollment.completed_lessons)
+            .where(
+                Enrollment.course_id == course_id,
+                Enrollment.user_id == user_id
+            )
+        )
+        return await self.db.scalar(stmt) or 0
 
     async def get_enrollment_progress_data(
             self,

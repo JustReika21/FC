@@ -51,12 +51,141 @@ it('оставляет название курса при сбое уроков 
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/courses/5'))).toHaveLength(1)
 })
 
-it('сортирует уроки по позиции', async () => {
+it('показывает гостю уроки по позиции и закрывает переходы', async () => {
   setup('/courses/5', path => {
     if (path === '/courses/5') return json({ title: 'Курс' })
     if (path.endsWith('/lessons')) return json([{ id: 2, position: 3, title: 'Практика' }, { id: 1, position: 1, title: 'Введение' }])
   })
-  expect((await screen.findAllByRole('listitem')).map(li => li.textContent)).toEqual(['Введение', 'Практика'])
+  await screen.findAllByText('Закрыт')
+  const [first, second] = screen.getAllByRole('listitem')
+  expect(within(first).getByText('Введение')).toBeTruthy()
+  expect(within(second).getByText('Практика')).toBeTruthy()
+  expect(within(screen.getByRole('list')).queryByRole('link')).toBeNull()
+})
+
+const lessons = [
+  { id: 30, position: 3, title: 'Линзы' },
+  { id: 10, position: 1, title: 'Свет' },
+  { id: 20, position: 2, title: 'Отражение' },
+]
+
+function courseSession(path: string) {
+  if (path === '/auth/refresh') return json({ access_token: 'course-token' })
+  if (path === '/auth/me') return json({ id: 1, name: 'Анна' })
+  if (path === '/courses/5') return json({ id: 5, title: 'Оптика' })
+  if (path === '/courses/5/lessons') return json(lessons)
+}
+
+it('открывает пройденный и следующий урок по их ID и блокирует последующие', async () => {
+  const fetcher = setup('/courses/5', path => {
+    if (path === '/enrollments/5/total_completed_lessons') return json(1)
+    if (path === '/lessons/20?course_id=5') return json({ ...lessons[2], contents: [] })
+    return courseSession(path)
+  })
+  const first = await screen.findByRole('link', { name: /Свет/ })
+  const next = screen.getByRole('link', { name: /Отражение/ })
+  expect(within(first).getByText('Пройден')).toBeTruthy()
+  expect(within(next).getByText('Доступен')).toBeTruthy()
+  expect(first.getAttribute('href')).toBe('/courses/5/lessons/10')
+  expect(next.getAttribute('href')).toBe('/courses/5/lessons/20')
+  expect(within(screen.getByRole('list')).getAllByRole('link')).toHaveLength(2)
+  expect(screen.getByText('Закрыт').closest('li')?.textContent).toContain('Линзы')
+  fireEvent.click(next)
+  expect(await screen.findByRole('heading', { name: 'Отражение' })).toBeTruthy()
+  expect(screen.getByText('Урок 2')).toBeTruthy()
+  expect(screen.getByRole('link', { name: '← К курсу' }).getAttribute('href')).toBe('/courses/5')
+  for (const url of ['/enrollments/5/total_completed_lessons', '/lessons/20?course_id=5']) {
+    expect(fetcher).toHaveBeenCalledWith('/api/v1' + url, expect.objectContaining({ headers: new Headers({ Authorization: 'Bearer course-token' }) }))
+  }
+})
+
+it.each([200, 404])('при нулевом счётчике учитывает ответ о зачислении %i', async status => {
+  setup('/courses/5', path => {
+    if (path === '/enrollments/5/total_completed_lessons') return json(0)
+    if (path === '/enrollments/5/progress') return json(0, status)
+    return courseSession(path)
+  })
+  await screen.findAllByText('Закрыт')
+  const links = within(screen.getByRole('list')).queryAllByRole('link')
+  expect(links).toHaveLength(status === 200 ? 1 : 0)
+  if (status === 200) expect(links[0].getAttribute('href')).toBe('/courses/5/lessons/10')
+})
+
+it('оставляет уроки без ссылок при сбое счётчика и повторяет проверку', async () => {
+  let attempts = 0
+  setup('/courses/5', path => {
+    if (path === '/enrollments/5/total_completed_lessons') return ++attempts === 1 ? json({}, 503) : json(1)
+    return courseSession(path)
+  })
+  await screen.findByText('Не удалось проверить доступ к урокам.')
+  expect(within(screen.getByRole('list')).queryByRole('link')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+  expect(await screen.findByRole('link', { name: /Отражение/ })).toBeTruthy()
+})
+
+it('проверяет доступ при прямом переходе к закрытому уроку', async () => {
+  setup('/courses/5/lessons/30', path => path === '/lessons/30?course_id=5' ? json({}, 403) : courseSession(path))
+  expect(await screen.findByRole('heading', { name: 'Урок недоступен' })).toBeTruthy()
+})
+
+it('показывает материалы по порядку, отмечает урок пройденным и открывает следующий', async () => {
+  const fetcher = setup('/courses/5/lessons/10', path => {
+    if (path === '/lessons/10?course_id=5') return json({
+      ...lessons[1],
+      contents: [
+        { id: 7, type: 'python', position: 2, content: 'Первое задание', conditions: 'Выведите число 1.', default_code: 'print(1)' },
+        { id: 6, type: 'text', position: 1, content: 'Теория о свете' },
+      ],
+    })
+    if (path === '/enrollments/5/total_completed_lessons') return json(0)
+    if (path === '/lessons/10/completed?course_id=5') return json(null, 201)
+    if (path === '/lessons/20?course_id=5') return json({ ...lessons[2], contents: [] })
+    return courseSession(path)
+  })
+  const console = await screen.findByRole('figure')
+  expect(screen.getByText('Теория о свете').compareDocumentPosition(console) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(within(console).getByText('Задание')).toBeTruthy()
+  expect(within(console).getByText('Выведите число 1.')).toBeTruthy()
+  expect(screen.queryByText('Первое задание')).toBeNull()
+  expect(within(console).getByText('Python')).toBeTruthy()
+  expect(within(console).getByText('print(1)')).toBeTruthy()
+  const next = await screen.findByRole('button', { name: 'Далее →' })
+  expect(screen.queryByRole('link', { name: '← Назад' })).toBeNull()
+  fireEvent.click(next)
+  expect(await screen.findByRole('heading', { name: 'Отражение' })).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/lessons/10/completed?course_id=5', expect.objectContaining({
+    method: 'POST',
+    headers: new Headers({ Authorization: 'Bearer course-token' }),
+  }))
+})
+
+it('возвращается к ближайшему предыдущему уроку без отметки о прохождении', async () => {
+  const fetcher = setup('/courses/5/lessons/30', path => {
+    if (path === '/lessons/30?course_id=5') return json({ ...lessons[0], contents: [] })
+    if (path === '/lessons/20?course_id=5') return json({ ...lessons[2], contents: [] })
+    return courseSession(path)
+  })
+  const previous = await screen.findByRole('link', { name: '← Назад' })
+  expect(previous.getAttribute('href')).toBe('/courses/5/lessons/20')
+  fireEvent.click(previous)
+  expect(await screen.findByRole('heading', { name: 'Отражение' })).toBeTruthy()
+  expect(fetcher.mock.calls.some(([url]) => url.includes('/completed?'))).toBe(false)
+})
+
+it('остаётся на уроке при сбое, а после сохранения последнего урока возвращает к курсу', async () => {
+  let saves = 0
+  setup('/courses/5/lessons/30', path => {
+    if (path === '/lessons/30?course_id=5') return json({ ...lessons[0], contents: [] })
+    if (path === '/enrollments/5/total_completed_lessons') return json(saves === 2 ? 3 : 2)
+    if (path === '/lessons/30/completed?course_id=5') return ++saves === 1 ? json({}, 503) : json(null, 201)
+    return courseSession(path)
+  })
+  const finish = await screen.findByRole('button', { name: 'Завершить урок' })
+  fireEvent.click(finish)
+  expect(await screen.findByText('Не удалось завершить урок. Попробуйте ещё раз.')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Линзы' })).toBeTruthy()
+  fireEvent.click(finish)
+  expect(await screen.findByRole('heading', { name: 'Оптика' })).toBeTruthy()
 })
 
 it('показывает отдельную страницу для отсутствующего курса', async () => {
@@ -68,7 +197,7 @@ it('после регистрации подставляет имя и вход�
   const fetcher = setup('/register', path => {
     if (path === '/auth/register') return json(null, 201)
     if (path === '/auth/login') return json({ access_token: 'test-access' })
-    if (path === '/auth/me') return json({ name: 'Анна' })
+    if (path === '/auth/me') return json({ id: 1, name: 'Анна' })
   })
   await screen.findByRole('link', { name: 'Войти' })
   fireEvent.change(screen.getByLabelText('Имя пользователя'), { target: { value: 'Анна' } })
@@ -84,7 +213,7 @@ it('после регистрации подставляет имя и вход�
   expect(profile.getAttribute('href')).toBe('#')
   expect(screen.getByRole('link', { name: 'Курсы' }).nextElementSibling).toBe(profile)
   expect(profile.nextElementSibling).toBe(screen.getByRole('button', { name: 'Выйти' }))
-  expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/me', expect.objectContaining({ headers: { Authorization: 'Bearer test-access' } }))
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/me', expect.objectContaining({ headers: new Headers({ Authorization: 'Bearer test-access' }) }))
 })
 
 it('оставляет каталог доступным во время восстановления и после ошибки сети', async () => {
@@ -106,7 +235,7 @@ it('один раз обновляет токен после 401 и сохран
   let logouts = 0
   setup('/', (path, options) => {
     if (path === '/auth/refresh') return json({ access_token: String(++refreshes) })
-    if (path === '/auth/me') return new Headers(options.headers).get('Authorization') === 'Bearer 2' ? json({ name: 'Анна' }) : json({}, 401)
+    if (path === '/auth/me') return new Headers(options.headers).get('Authorization') === 'Bearer 2' ? json({ id: 1, name: 'Анна' }) : json({}, 401)
     if (path === '/auth/logout') return ++logouts === 1 ? json({}, 503) : new Response(null, { status: 204 })
   })
   fireEvent.click(await screen.findByRole('button', { name: 'Выйти' }))

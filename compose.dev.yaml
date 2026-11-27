@@ -1,5 +1,11 @@
 services:
   gateway:
+    image: caddy:2.11.9-alpine
+    build: !reset null
+    environment:
+      GATEWAY_FRONTEND_ROOT: /srv/frontend/dist
+    volumes:
+      - ./frontend:/srv/frontend:ro
     ports:
       - "127.0.0.1:8080:8080"
 

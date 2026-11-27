@@ -17,7 +17,7 @@
 
 		@course_get {
 			method GET
-			path_regexp ^/api/v1/(courses(/[0-9]+)?|enrollments/[0-9]+/progress)$
+			path_regexp ^/api/v1/(courses(/[0-9]+)?|enrollments/[0-9]+/(progress|total_completed_lessons))$
 		}
 		reverse_proxy @course_get course:8000
 
@@ -72,7 +72,7 @@
 		@unknown_api path /api /api/*
 		respond @unknown_api "Маршрут не найден" 404
 
-		root * /srv/frontend
+		root * {$GATEWAY_FRONTEND_ROOT:/srv/frontend}
 		@assets path /assets /assets/*
 		file_server @assets
 		@navigation method GET HEAD

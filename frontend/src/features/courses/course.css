@@ -1,4 +1,9 @@
-.course-intro { padding: clamp(1.5rem, 4.5vw, 3.6rem); }
+.course-panel {
+  padding: clamp(1.25rem, 4.5vw, 3.6rem);
+  padding-block-start: 0;
+}
+.course-panel .back { margin-bottom: clamp(1.25rem, 3vw, 2rem); }
+.course-panel .notice { padding: 0; }
 .course-intro h1 { max-width: 24ch; }
 .course-intro p {
   max-width: 68ch;

@@ -34,6 +34,19 @@ async def is_user_enrolled(
 
 
 @enrollment_router.get(
+    '/{course_id}/total_completed_lessons',
+    response_model=int,
+    status_code=status.HTTP_200_OK,
+)
+async def get_total_completed_lessons(
+        course_id: int,
+        user: CurrentUser = Depends(get_current_user),
+        service: EnrollmentService = Depends(get_enrollment_service),
+):
+    return await service.get_total_completed_lessons(course_id, user)
+
+
+@enrollment_router.get(
     '/{course_id}/progress',
     response_model=float,
     status_code=status.HTTP_200_OK,

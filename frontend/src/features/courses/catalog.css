@@ -12,19 +12,17 @@
 .course-card {
   --card-radius: 1.5rem;
   --cover-inset: .4375rem;
-  --control-fill: var(--card-fill);
-  --control-interactive-fill: var(--card-fill-interactive);
 
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
+  gap: var(--cover-inset);
   min-width: 0;
   padding: var(--cover-inset);
   border-radius: var(--card-radius);
   font-weight: inherit;
 }
-.course-card::before { border: var(--panel-border); }
 
 .course-cover {
   display: block;
@@ -38,8 +36,9 @@
 }
 .course-summary {
   flex: none;
+  min-width: 0;
   block-size: 7.75rem;
-  padding: .875rem .625rem 1rem;
+  padding: .75rem .625rem;
 }
 .course-summary h2, .course-summary p {
   display: -webkit-box;
