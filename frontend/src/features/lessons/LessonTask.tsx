@@ -13,7 +13,7 @@ type LessonTaskProps = {
   contentId: number
   request: SessionRequest
   language: 'Python' | 'Java'
-  conditions: string | null
+  content: string
   starterCode: string | null
 }
 
@@ -42,7 +42,7 @@ function TestCasePreview({ lessonId, contentId, request }: Pick<LessonTaskProps,
   </section>
 }
 
-export function LessonTask({ lessonId, contentId, request, language, conditions, starterCode }: LessonTaskProps) {
+export function LessonTask({ lessonId, contentId, request, language, content, starterCode }: LessonTaskProps) {
   const { session } = useAuth()
   const userId = session.status === 'authenticated' ? session.userId : null
   const initialCode = starterCode ?? ''
@@ -50,7 +50,6 @@ export function LessonTask({ lessonId, contentId, request, language, conditions,
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const motion = useRef<Animation | null>(null)
-  const closing = useRef(false)
   const attemptButton = useRef<HTMLButtonElement>(null)
   const attemptsToggle = useRef<HTMLButtonElement>(null)
   const backToAttempts = useRef<HTMLButtonElement>(null)
@@ -68,7 +67,7 @@ export function LessonTask({ lessonId, contentId, request, language, conditions,
   const conditionsId = `${id}-conditions`
   const attemptsId = `${id}-attempts`
   const submissionCodeId = `${id}-submission-code`
-  const description = conditions?.trim()
+  const description = content.trim()
 
   useLayoutEffect(() => {
     if (selectedId !== null) backToAttempts.current?.focus({ preventScroll: true })
@@ -83,7 +82,7 @@ export function LessonTask({ lessonId, contentId, request, language, conditions,
 
   const closeTask = useCallback(() => {
     const workspace = dialog.current
-    if (!workspace?.open || closing.current) return
+    if (!workspace?.open || workspace.hasAttribute('data-closing')) return
 
     const animation = motion.current
     if (!animation?.currentTime) {
@@ -91,7 +90,7 @@ export function LessonTask({ lessonId, contentId, request, language, conditions,
       return
     }
 
-    closing.current = true
+    workspace.setAttribute('data-closing', '')
     animation.reverse()
     void animation.finished.then(() => workspace.close(), () => undefined)
   }, [])
@@ -131,7 +130,7 @@ export function LessonTask({ lessonId, contentId, request, language, conditions,
       document.removeEventListener('keydown', closeOnEscape)
       motion.current?.cancel()
       motion.current = null
-      closing.current = false
+      workspace.removeAttribute('data-closing')
       if (lesson) lesson.inert = false
       opener.focus({ preventScroll: true })
     }
@@ -140,8 +139,7 @@ export function LessonTask({ lessonId, contentId, request, language, conditions,
   return <section className="glass-card">
     <figure className="lesson-console">
       <figcaption><span>Задание</span><span>{language} <span aria-hidden="true">↗</span></span></figcaption>
-      {description && <p className="lesson-task-conditions">{description}</p>}
-      {starterCode && <pre><code>{starterCode}</code></pre>}
+      <p className="lesson-task-conditions">{description}</p>
       <button className="lesson-console-trigger" type="button" aria-label={`Открыть задание — ${language}`}
         aria-haspopup="dialog" aria-controls={id} ref={trigger} onClick={() => setOpen(true)} />
     </figure>

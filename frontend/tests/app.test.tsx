@@ -133,7 +133,7 @@ it('показывает материалы по порядку, отмечае�
     if (path === '/lessons/10?course_id=5') return json({
       ...lessons[1],
       contents: [
-        { id: 7, type: 'python', position: 2, content: 'Первое задание', conditions: 'Выведите число 1.', default_code: 'print(1)' },
+        { id: 7, type: 'python', position: 2, content: 'Выведите число 1.', default_code: 'print(1)' },
         { id: 6, type: 'text', position: 1, content: 'Теория о свете' },
       ],
     })
@@ -146,9 +146,11 @@ it('показывает материалы по порядку, отмечае�
   expect(screen.getByText('Теория о свете').compareDocumentPosition(console) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(within(console).getByText('Задание')).toBeTruthy()
   expect(within(console).getByText('Выведите число 1.')).toBeTruthy()
-  expect(screen.queryByText('Первое задание')).toBeNull()
   expect(within(console).getByText('Python')).toBeTruthy()
-  expect(within(console).getByText('print(1)')).toBeTruthy()
+  expect(within(console).queryByText('print(1)')).toBeNull()
+  const task = within(screen.getByRole('dialog', { hidden: true }))
+  expect(task.getByText('Выведите число 1.')).toBeTruthy()
+  expect(task.getByDisplayValue('print(1)')).toBeTruthy()
   const next = await screen.findByRole('button', { name: 'Далее →' })
   expect(screen.queryByRole('link', { name: '← Назад' })).toBeNull()
   fireEvent.click(next)

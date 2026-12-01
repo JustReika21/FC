@@ -2,7 +2,9 @@
   color-scheme: light;
 
   --page-background: #fae4bf;
-  --nav-background: rgb(249 191 112 / 94%);
+  --navbar-offset: clamp(.625rem, 2vw, 1.25rem);
+  --nav-background: rgb(255 155 36 / 44%);
+  --nav-background-solid: #f4bd79;
   --nav-border: var(--glass-rim-light-interactive);
   --ink: #30251e;
   --muted: #695b50;
@@ -22,6 +24,7 @@
 
   --glass-card-fill: rgb(255 249 234 / 32%);
   --glass-backdrop: blur(40px) saturate(140%);
+  --overlay-backdrop: blur(14px) saturate(90%);
   --glass-sheen: linear-gradient(180deg, rgb(255 239 208 / 20%), transparent 60%, rgb(153 84 24 / 6%));
   --glass-rim-light-interactive: rgba(255, 240, 222, 0.75);
   --glass-card-border: 1px solid var(--glass-rim-light-interactive);

@@ -1,5 +1,6 @@
 :root {
   min-height: 100%;
+  overscroll-behavior-y: none;
   background: var(--page-background);
   color: var(--ink);
   font-family: "Inter Variable", Inter, system-ui, sans-serif;
@@ -24,5 +25,5 @@ button, input { font: inherit; }
   margin-inline: auto;
 }
 
-main.container { padding-block: clamp(2rem, 4.5vw, 4rem) 4rem; }
+main.container { padding-block: clamp(.75rem, 1.5vw, 1.5rem) 4rem; }
 .back { margin-bottom: 1rem; }

@@ -52,41 +52,51 @@
   font-weight: 560;
 }
 .lesson-task-conditions {
+  --preview-lines: 5;
+
   display: -webkit-box;
+  min-block-size: calc(var(--preview-lines) * 1lh);
   margin: 1rem;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: var(--preview-lines);
   overflow: hidden;
   font-size: .875rem;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.lesson-console pre {
-  min-height: 7rem;
-  margin: 0;
-  padding: 1rem;
-  font: .875rem / 1.6 ui-monospace, Menlo, Consolas, monospace;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 :root:has(.lesson-task-dialog[open]) {
+  --lesson-workspace-block-inset: .75rem;
   --lesson-workspace-gutter: 1.25%;
 
   overflow: hidden;
 }
-:root:has(.lesson-task-dialog[open]) .bar {
-  position: sticky;
-  top: var(--navbar-offset);
-  z-index: 3;
-}
+:root:has(.lesson-task-dialog[open]:not([data-closing])) { --nav-background: var(--nav-background-solid); }
 .lesson-task-dismiss-area { position: fixed; inset: 0; z-index: 1; }
+.lesson-task-dismiss-area::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: var(--lesson-workspace-block-inset) var(--lesson-workspace-gutter);
+  opacity: 0;
+  -webkit-backdrop-filter: var(--overlay-backdrop);
+  backdrop-filter: var(--overlay-backdrop);
+  mask: linear-gradient(transparent var(--navbar-offset), #000 calc(var(--navbar-offset) + 3rem)),
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: intersect, exclude;
+}
+:root:has(.lesson-task-dialog[open]:not([data-closing])) .lesson-task-dismiss-area::before { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .lesson-task-dismiss-area::before { transition: opacity 220ms ease-in-out; }
+  @starting-style {
+    :root:has(.lesson-task-dialog[open]:not([data-closing])) .lesson-task-dismiss-area::before { opacity: 0; }
+  }
+}
 .lesson-task-dialog {
   --workspace-edge: rgb(255 226 190 / 22%);
-  --lesson-workspace-top: .75rem;
 
   position: fixed;
-  inset: var(--lesson-workspace-top) var(--lesson-workspace-gutter) .75rem;
+  inset: var(--lesson-workspace-block-inset) var(--lesson-workspace-gutter);
   z-index: 2;
   width: auto;
   height: auto;
@@ -94,7 +104,7 @@
   max-height: none;
   margin: 0;
   padding: 0;
-  padding-block-start: max(0px, calc(var(--lesson-navbar-bottom, 0px) - var(--lesson-workspace-top)));
+  padding-block-start: max(0px, calc(var(--lesson-navbar-bottom, 0px) - var(--lesson-workspace-block-inset)));
   overflow: hidden;
   border: 1px solid var(--workspace-edge);
   border-radius: 1.25rem;

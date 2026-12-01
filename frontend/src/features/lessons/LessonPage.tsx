@@ -11,7 +11,6 @@ type LessonContent = {
   position: number
   type: 'text' | 'python' | 'java'
   content: string
-  conditions: string | null
   default_code: string | null
 }
 type Lesson = LessonPreview & { contents: LessonContent[] }
@@ -38,7 +37,7 @@ function LessonProse({ text }: { text: string }) {
 function LessonBlock({ block, lessonId, request }: { block: LessonContent; lessonId: number; request: SessionRequest }) {
   if (block.type === 'text') return <LessonProse text={block.content} />
   return <LessonTask lessonId={lessonId} contentId={block.id} request={request} language={block.type === 'python' ? 'Python' : 'Java'}
-    conditions={block.conditions} starterCode={block.default_code} />
+    content={block.content} starterCode={block.default_code} />
 }
 
 function LessonNavigation({ courseId, lesson, request }: { courseId: string; lesson: Lesson; request: SessionRequest }) {
