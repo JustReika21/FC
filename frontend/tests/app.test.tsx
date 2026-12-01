@@ -161,6 +161,60 @@ it('показывает материалы по порядку, отмечае�
   }))
 })
 
+it('форматирует Markdown только в текстовых блоках урока', async () => {
+  setup('/courses/5/lessons/10', path => {
+    if (path === '/lessons/10?course_id=5') return json({
+      ...lessons[1],
+      contents: [
+        {
+          id: 6, type: 'text', position: 1,
+          content: [
+            '# Теория',
+            '## Как работает свет',
+            '### Отражение',
+            'Это **важно** и __интересно__.',
+            '- Обычный пункт\n- [x] Пункт с отметкой',
+            '> Свет падает на зеркало.',
+            '[К каталогу](/)',
+            '```python\nprint("__Свет__")\n```',
+            '\\# Строка без заголовка',
+            '\\*\\*без жирного\\*\\*',
+            '\\_\\_без форматирования\\_\\_',
+            '\\# \\_\\_Lorem Ipsum is simply dummy\\_\\_',
+            '\\`\\`\\`без блока кода\\`\\`\\`',
+            'Обратная косая черта: \\\\',
+            'Это <mark>обычный текст</mark>.',
+            '![Иллюстрация](/favicon.svg)',
+          ].join('\n\n'),
+        },
+        { id: 7, type: 'python', position: 2, content: '**Решите задачу.**' },
+      ],
+    })
+    return courseSession(path)
+  })
+
+  expect(await screen.findByRole('heading', { name: 'Как работает свет', level: 2 })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Теория', level: 1 })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Отражение', level: 3 })).toBeTruthy()
+  expect(screen.getByText('важно').tagName).toBe('STRONG')
+  expect(screen.getByText('интересно').tagName).toBe('EM')
+  expect(screen.getByText('Обычный пункт').tagName).toBe('LI')
+  expect(screen.getByText('[x] Пункт с отметкой')).toBeTruthy()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.getByText('Свет падает на зеркало.').closest('blockquote')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'К каталогу' }).getAttribute('href')).toBe('/')
+  expect(screen.getByText('print("__Свет__")').closest('pre')).toBeTruthy()
+  expect(screen.getByText('# Строка без заголовка').tagName).toBe('P')
+  expect(screen.getByText('**без жирного**').tagName).toBe('P')
+  expect(screen.getByText('__без форматирования__').tagName).toBe('P')
+  expect(screen.getByText('# __Lorem Ipsum is simply dummy__').tagName).toBe('P')
+  expect(screen.getByText('```без блока кода```').tagName).toBe('P')
+  expect(screen.getByText('Обратная косая черта: \\').tagName).toBe('P')
+  expect(screen.getByText('Это обычный текст.').querySelector('mark')).toBeNull()
+  expect(screen.queryByRole('img', { name: 'Иллюстрация' })).toBeNull()
+  expect(within(screen.getByRole('figure')).getByText('**Решите задачу.**')).toBeTruthy()
+})
+
 it('возвращается к ближайшему предыдущему уроку без отметки о прохождении', async () => {
   const fetcher = setup('/courses/5/lessons/30', path => {
     if (path === '/lessons/30?course_id=5') return json({ ...lessons[0], contents: [] })

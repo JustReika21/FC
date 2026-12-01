@@ -10,15 +10,39 @@
   margin-top: 1.25rem;
 }
 .lesson-prose {
+  min-width: 0;
   font-size: clamp(1rem, .95rem + .35vw, 1.125rem);
-}
-.lesson-prose p {
   line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.lesson-prose > * { margin-block: 0; }
+.lesson-prose > * + * { margin-block-start: .9em; }
+.lesson-prose h1 { font-size: 1.5em; }
+.lesson-prose h2 { font-size: 1.25em; }
+.lesson-prose h3 { font-size: 1.1em; }
+.lesson-prose p {
   white-space: pre-line;
   hyphens: auto;
   hyphenate-character: "-";
 }
-.lesson-prose p + p { margin-top: .9em; }
+.lesson-prose :is(ul, ol) { padding-inline-start: 1.5em; }
+.lesson-prose blockquote {
+  margin-inline: 0;
+  padding-inline-start: .85em;
+  border-inline-start: 3px solid var(--line);
+  color: var(--muted);
+}
+.lesson-prose :not(pre) > code, .lesson-prose pre {
+  border-radius: .375rem;
+  background: var(--field-fill);
+}
+.lesson-prose :not(pre) > code { padding: .1em .3em; }
+.lesson-prose pre {
+  padding: .75rem 1rem;
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
 .lesson-empty { color: var(--muted); }
 .lesson-console {
   position: relative;

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { Children, useEffect, useRef, useState } from 'react'
+import Markdown, { type Components } from 'react-markdown'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, post } from '../../shared/api/client'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
@@ -25,12 +26,26 @@ function addSoftHyphens(paragraph: string) {
   )
 }
 
+const proseComponents: Components = {
+  p: ({ children }) => <p>
+    {Children.map(children, child => typeof child === 'string' ? addSoftHyphens(child) : child)}
+  </p>,
+}
+
 function LessonProse({ text }: { text: string }) {
-  const content = text.trim()
-  if (!content) return null
-  const paragraphs = content.split(/\r?\n(?:[ \t]*\r?\n)+/)
+  if (!text.trim()) return null
+
+  const components: Components = {
+    ...proseComponents,
+    strong: ({ node, children }) => {
+      const start = node?.position?.start.offset
+      const Tag = start !== undefined && text.startsWith('__', start) ? 'em' : 'strong'
+      return <Tag>{children}</Tag>
+    },
+  }
+
   return <div className="glass-card lesson-prose">
-    {paragraphs.map((paragraph, index) => <p key={index}>{addSoftHyphens(paragraph)}</p>)}
+    <Markdown components={components} skipHtml disallowedElements={['img']}>{text}</Markdown>
   </div>
 }
 
