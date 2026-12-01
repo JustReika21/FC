@@ -8,21 +8,18 @@ from lesson.rabbitmq.producer import LessonProducer
 from lesson.repositories.lesson_repository import LessonRepository
 from lesson.services.lesson_access_service import LessonAccessService
 from lesson.schemas.schemas import LessonCreateRequest, LessonCreateResponse, \
-    LessonFullView, CurrentUser
+    LessonFullView, CurrentUser, LessonUpdateRequest, LessonUpdateResponse
 
 
 class LessonService:
     def __init__(
             self,
             repo: LessonRepository,
-            course_client: CourseClient,
             producer: LessonProducer,
             access_service: LessonAccessService,
     ): 
         self.repo = repo
         self.db = self.repo.db
-
-        self.course_client = course_client
 
         self.producer = producer
         self.access_service = access_service
@@ -32,12 +29,15 @@ class LessonService:
             data: LessonCreateRequest,
             user: CurrentUser
     ) -> LessonCreateResponse:
-        await self.course_client.raise_if_not_course_owner(data.course_id, user)
+        await self.access_service.is_course_owner_by_course_id(data.course_id, user)
+        max_position = await self.repo.get_max_lesson_position(data.course_id)
+
+        next_position = max_position + 1 if data.position > max_position else data.position
 
         raw_lesson = Lesson(
             course_id=data.course_id,
             title=data.title,
-            position=data.position,
+            position=next_position,
         )
         lesson = self.repo.create_lesson(raw_lesson)
         saved_lesson = await self._save_lesson(lesson)
@@ -75,13 +75,25 @@ class LessonService:
         validated_lesson = LessonFullView.model_validate(lesson)
         return validated_lesson
 
+    async def update_lesson(
+            self,
+            lesson_id: int,
+            data: LessonUpdateRequest,
+            user: CurrentUser
+    ) -> LessonUpdateResponse:
+        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
+        updated_lesson = await self.repo.update_lesson(lesson_id, data)
+        saved_lesson = await self._save_lesson(updated_lesson)
+        validated_lesson = LessonUpdateResponse.model_validate(saved_lesson)
+        return validated_lesson
+
     async def delete_lesson(
             self,
             lesson_id: int,
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self.course_client.raise_if_not_course_owner(course_id, user)
+        await self.access_service.is_course_owner_by_course_id(course_id, user)
 
         deleted_lesson_id = await self.repo.delete_lesson(lesson_id, course_id)
 
@@ -124,5 +136,3 @@ class LessonService:
         except IntegrityError:
             await self.db.rollback()
             raise LessonCompletionError('Ошибка при завершении урока')
-
-

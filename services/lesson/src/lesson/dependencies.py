@@ -51,12 +51,11 @@ def get_lesson_access_service(
 
 def get_lesson_service(
         db: AsyncSession = Depends(get_session),
-        course_client: CourseClient = Depends(get_course_client),
         producer: LessonProducer = Depends(get_lesson_producer),
         access_service: LessonAccessService = Depends(get_lesson_access_service),
 ) -> LessonService:
     repository = LessonRepository(db)
-    return LessonService(repository, course_client, producer, access_service)
+    return LessonService(repository, producer, access_service)
 
 
 def get_lesson_content_service(

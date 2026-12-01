@@ -2,7 +2,7 @@ from typing import Annotated, List
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from lesson.schemas.validators import ContentTypeValidator
+from lesson.schemas.validators import ContentTypeValidator, TITLE
 
 
 class LessonBase(BaseModel):
@@ -10,8 +10,8 @@ class LessonBase(BaseModel):
 
 
 class LessonCreateRequest(LessonBase):
-    course_id: int = 0
-    title: str
+    course_id: int
+    title: TITLE
     position: Annotated[int, Field(ge=0, le=1000, default=1)]
 
 
@@ -29,11 +29,20 @@ class LessonPreview(LessonBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class LessonUpdateRequest(LessonBase):
+    title: TITLE
+
+
+class LessonUpdateResponse(LessonBase):
+    title: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class LessonContentCreateRequest(LessonBase):
     content: str
     type: ContentTypeValidator
     position: Annotated[int, Field(ge=0, le=100, default=1)]
-    conditions: str | None = None
     default_code: str | None = None
 
 
@@ -43,12 +52,26 @@ class LessonContentCreateResponse(LessonBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class LessonContentUpdateRequest(LessonBase):
+    content: str | None = None
+    type: ContentTypeValidator | None = None
+    default_code: str | None = None
+
+
+class LessonContentUpdateResponse(LessonBase):
+    content: str
+    type: str
+    position: int
+    default_code: str | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class LessonContent(LessonBase):
     id: int
     content: str
     type: str
     position: int
-    conditions: str | None = None
     default_code: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

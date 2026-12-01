@@ -37,7 +37,7 @@ class LessonTestCaseService:
         data: LessonTestCaseSetWrite,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.is_course_owner(lesson_id, user)
+        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
         try:
             cases = await self.repo.create_lesson_test_cases(
                 lesson_id,
@@ -60,7 +60,7 @@ class LessonTestCaseService:
         data: LessonTestCaseWrite,
         user: CurrentUser,
     ) -> LessonTestCaseRead:
-        await self.access_service.is_course_owner(lesson_id, user)
+        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
         try:
             case = await self.repo.update_lesson_test_case(
                 lesson_id,
@@ -106,7 +106,7 @@ class LessonTestCaseService:
         case_id: int,
         user: CurrentUser,
     ) -> None:
-        await self.access_service.is_course_owner(lesson_id, user)
+        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
         try:
             cases = await self.repo.delete_lesson_test_case(
                 lesson_id,

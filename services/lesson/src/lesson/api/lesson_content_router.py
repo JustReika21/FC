@@ -3,7 +3,8 @@ from fastapi import status
 
 from lesson.dependencies import get_lesson_content_service, get_current_user
 from lesson.schemas.schemas import CurrentUser, LessonContentCreateResponse, \
-    LessonContentCreateRequest
+    LessonContentCreateRequest, LessonContentUpdateResponse, \
+    LessonContentUpdateRequest
 from lesson.services.lesson_content_service import LessonContentService
 
 lesson_content_router = APIRouter()
@@ -21,6 +22,21 @@ async def create_lesson_content(
         user: CurrentUser = Depends(get_current_user),
 ):
     return await service.create_lesson_content(lesson_id, data, user)
+
+
+@lesson_content_router.patch(
+    '/{content_id}',
+    status_code=status.HTTP_200_OK,
+    response_model=LessonContentUpdateResponse,
+)
+async def update_lesson_content(
+        lesson_id: int,
+        content_id: int,
+        data: LessonContentUpdateRequest,
+        service: LessonContentService = Depends(get_lesson_content_service),
+        user: CurrentUser = Depends(get_current_user),
+):
+    return await service.update_lesson_content(lesson_id, content_id, data, user)
 
 
 @lesson_content_router.delete(

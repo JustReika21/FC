@@ -10,7 +10,10 @@ class LessonAccessService:
         self.repo = repo
         self.course_client = course_client
 
-    async def is_course_owner(self, lesson_id: int, user: CurrentUser) -> None:
+    async def is_course_owner_by_course_id(self, course_id: int, user: CurrentUser):
+        await self.course_client.raise_if_not_course_owner(course_id, user)
+
+    async def is_course_owner_by_lesson_id(self, lesson_id: int, user: CurrentUser) -> None:
         course_id = await self.repo.get_course_id(lesson_id)
         if course_id is None:
             raise LessonNotFound('Урок не найден')

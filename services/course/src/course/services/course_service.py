@@ -6,7 +6,8 @@ from course.exc.exceptions import CourseCreationError, CourseNotFoundError, \
 from course.rabbitmq.producer import CourseProducer
 from course.repositories.course_repository import CourseRepository, COURSE_PER_PAGE
 from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
-    CourseRead, PaginatedCoursePreview, CoursePreview, CurrentUser
+    CourseRead, PaginatedCoursePreview, CoursePreview, CurrentUser, \
+    CourseUpdateRequest
 
 
 class CourseService:
@@ -70,6 +71,12 @@ class CourseService:
             raise CourseNotFoundError('Курс не найден')
 
         validated_course = CourseRead.model_validate(course)
+        return validated_course
+
+    async def update_course(self, course_id: int, data: CourseUpdateRequest) -> CourseRead:
+        updated_course = await self.repo.update_course(course_id, data)
+        saved_course = await self._save_course(updated_course)
+        validated_course = CourseRead.model_validate(saved_course)
         return validated_course
 
     async def delete_course(self, course_id: int, user: CurrentUser) -> None:

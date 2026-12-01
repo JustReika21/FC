@@ -2,7 +2,7 @@ from fastapi import APIRouter, status, Depends, Query
 
 from course.rabbitmq.producer import CourseProducer
 from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
-    CourseRead, PaginatedCoursePreview, CurrentUser
+    CourseRead, PaginatedCoursePreview, CurrentUser, CourseUpdateRequest
 from course.services.course_service import CourseService
 from course.dependencies import get_course_service, get_current_user
 
@@ -44,6 +44,19 @@ async def get_course(
         service: CourseService = Depends(get_course_service),
 ):
     return await service.get_course(course_id)
+
+
+@course_router.patch(
+    '/{course_id}',
+    response_model=CourseRead,
+    status_code=status.HTTP_200_OK,
+)
+async def update_course(
+        course_id: int,
+        data: CourseUpdateRequest,
+        service: CourseService = Depends(get_course_service),
+):
+    return await service.update_course(course_id, data)
 
 
 @course_router.get(

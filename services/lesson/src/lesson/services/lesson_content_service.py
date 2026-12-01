@@ -6,7 +6,8 @@ from lesson.exc.exceptions import LessonContentCreationError, \
     LessonContentNotFound
 from lesson.repositories.lesson_content_repository import LessonContentRepository
 from lesson.schemas.schemas import LessonContentCreateResponse, \
-    LessonContentCreateRequest, CurrentUser
+    LessonContentCreateRequest, CurrentUser, LessonContentUpdateRequest, \
+    LessonContentUpdateResponse
 from lesson.services.lesson_access_service import LessonAccessService
 
 
@@ -29,14 +30,16 @@ class LessonContentService:
             data: LessonContentCreateRequest,
             user: CurrentUser
     ) -> LessonContentCreateResponse:
-        await self.access_service.is_course_owner(lesson_id, user)
+        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
+
+        max_position = await self.repo.get_max_lesson_content_position(lesson_id)
+        next_position = max_position + 1 if data.position > max_position else data.position
 
         raw_content = LessonContent(
             lesson_id=lesson_id,
             content=data.content,
             type=data.type,
-            position=data.position,
-            conditions=data.conditions,
+            position=next_position,
             default_code=data.default_code,
         )
         content = self.repo.create_lesson_content(raw_content)
@@ -54,13 +57,26 @@ class LessonContentService:
             await self.db.rollback()
             raise LessonContentCreationError('Ошибка при создании урока')
 
+    async def update_lesson_content(
+            self,
+            lesson_id: int,
+            content_id: int,
+            data: LessonContentUpdateRequest,
+            user: CurrentUser
+    ) -> LessonContentUpdateResponse:
+        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
+        updated_lesson_content = await self.repo.update_lesson_content(content_id, data)
+        saved_lesson_content = await self._save_lesson_content(updated_lesson_content)
+        validated_content = LessonContentUpdateResponse.model_validate(saved_lesson_content)
+        return validated_content
+
     async def delete_lesson_content(
             self,
             lesson_id: int,
             content_id: int,
             user: CurrentUser
     ) -> None:
-        await self.access_service.is_course_owner(lesson_id, user)
+        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
 
         deleted_lesson_content_id = await self.repo.delete_lesson_content(
             content_id, lesson_id

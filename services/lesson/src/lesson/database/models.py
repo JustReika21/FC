@@ -32,6 +32,7 @@ class Lesson(Base):
         back_populates='lesson',
         order_by='LessonContent.position',
         cascade='all, delete-orphan',
+        passive_deletes=True,
     )
 
     __table_args__ = (
@@ -44,20 +45,20 @@ class LessonContent(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     lesson_id: Mapped[int] = mapped_column(
-        ForeignKey('lesson.id'), index=True, nullable=False
+        ForeignKey('lesson.id', ondelete='CASCADE'), index=True, nullable=False
     )
     content: Mapped[str] = mapped_column(nullable=False)
     type: Mapped[ContentType] = mapped_column(
         Enum(ContentType), default=ContentType.TEXT, nullable=False
     )
     position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    conditions: Mapped[str | None] = mapped_column(nullable=True)
     default_code: Mapped[str | None] = mapped_column(nullable=True)
     lesson: Mapped['Lesson'] = relationship(back_populates='contents')
     test_cases: Mapped[list['LessonTestCase']] = relationship(
         back_populates='lesson_content',
         order_by='LessonTestCase.position',
         cascade='all, delete-orphan',
+        passive_deletes=True,
     )
 
 
@@ -84,6 +85,6 @@ class UserLessonComplete(Base):
     __tablename__ = 'user_lesson_complete'
     user_id: Mapped[int] = mapped_column(primary_key=True)
     lesson_id: Mapped[int] = mapped_column(
-        ForeignKey('lesson.id'), primary_key=True, index=True, nullable=False
+        ForeignKey('lesson.id', ondelete='CASCADE'), primary_key=True, index=True, nullable=False
     )
     course_id: Mapped[int] = mapped_column(primary_key=True)

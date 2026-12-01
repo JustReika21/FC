@@ -1,6 +1,6 @@
 from typing import List
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from course.schemas.validators import Title, Description
 
@@ -19,6 +19,25 @@ class CourseCreateResponse(CourseBase):
     id: int
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CourseUpdateRequest(CourseBase):
+    title: Title | None = None
+    description: Description | None = None
+    # cover:
+
+    model_config = ConfigDict(extra='forbid')
+
+    @model_validator(mode='after')
+    def validate_update_fields(self):
+        if not self.model_fields_set:
+            raise ValueError('Укажите хотя бы одно поле для обновления')
+        if any(
+                getattr(self, field) is None
+                for field in self.model_fields_set
+        ):
+            raise ValueError('Поля обновления не могут быть null')
+        return self
 
 
 class CoursePreview(CourseBase):

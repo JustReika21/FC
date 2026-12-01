@@ -1,7 +1,8 @@
-from sqlalchemy import select, func, Sequence, delete
+from sqlalchemy import select, func, Sequence, delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.models import Course
+from course.schemas.schemas import CourseUpdateRequest
 
 COURSE_PER_PAGE = 8
 
@@ -43,6 +44,16 @@ class CourseRepository:
         )
         result = await self.db.execute(stmt)
         return result.scalars().all()
+
+    async def update_course(self, course_id: int, data: CourseUpdateRequest) -> Course:
+        values = data.model_dump(exclude_unset=True)
+        stmt = (
+            update(Course)
+            .where(Course.id == course_id)
+            .values(**values)
+            .returning(Course)
+        )
+        return await self.db.scalar(stmt)
 
     async def delete_course(self, course_id: int) -> int | None:
         stmt = (
