@@ -10,4 +10,5 @@ class Profile(Base):
     __tablename__ = 'profile'
 
     user_id: Mapped[int] = mapped_column(primary_key=True)
-    bio: Mapped[str] = mapped_column(String(2048), nullable=True)
+    username: Mapped[str] = mapped_column(String(64), nullable=False)
+    bio: Mapped[str] = mapped_column(String(128), nullable=True)

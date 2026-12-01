@@ -71,7 +71,7 @@ const lessons = [
 
 function courseSession(path: string) {
   if (path === '/auth/refresh') return json({ access_token: 'course-token' })
-  if (path === '/auth/me') return json({ id: 1, name: 'Анна' })
+  if (path === '/auth/me') return json({ id: 1, email: 'anna@example.org' })
   if (path === '/courses/5') return json({ id: 5, title: 'Оптика' })
   if (path === '/courses/5/lessons') return json(lessons)
 }
@@ -249,27 +249,48 @@ it('показывает отдельную страницу для отсутс
   expect(await screen.findByRole('heading', { name: 'Курс не найден' })).toBeTruthy()
 })
 
-it('после регистрации подставляет имя и входит с новым токеном', async () => {
-  const fetcher = setup('/register', path => {
-    if (path === '/auth/register') return json(null, 201)
-    if (path === '/auth/login') return json({ access_token: 'test-access' })
-    if (path === '/auth/me') return json({ id: 1, name: 'Анна' })
+it('после регистрации подставляет email и показывает username из профиля', async () => {
+  const email = 'anna@example.org'
+  const fetcher = setup('/register', (path, options) => {
+    if (path === '/auth/register') {
+      expect(JSON.parse(String(options.body))).toEqual({ email, username: 'Анна', password: 'test-password' })
+      return json(null, 201)
+    }
+    if (path === '/auth/login') {
+      expect(JSON.parse(String(options.body))).toEqual({ email, password: 'test-password' })
+      return json({ access_token: 'test-access' })
+    }
+    if (path === '/auth/me') return json({ id: 1, email })
+    if (path === '/profiles/1') return json({ username: 'Анна', bio: null })
   })
   await screen.findByRole('link', { name: 'Войти' })
+  fireEvent.change(screen.getByLabelText('Электронная почта'), { target: { value: email } })
   fireEvent.change(screen.getByLabelText('Имя пользователя'), { target: { value: 'Анна' } })
   fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'test-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }))
   expect(await screen.findByText('Аккаунт создан. Войдите, чтобы продолжить.')).toBeTruthy()
-  expect((screen.getByLabelText('Имя пользователя') as HTMLInputElement).value).toBe('Анна')
+  expect((screen.getByLabelText('Электронная почта') as HTMLInputElement).value).toBe(email)
+  expect(screen.queryByLabelText('Имя пользователя')).toBeNull()
   expect((screen.getByLabelText('Пароль') as HTMLInputElement).value).toBe('')
   fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'test-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
   expect(await screen.findByRole('heading', { name: 'Каталог курсов' })).toBeTruthy()
   const profile = screen.getByRole('link', { name: 'Профиль' })
-  expect(profile.getAttribute('href')).toBe('#')
+  expect(profile.getAttribute('href')).toBe('/profile/1')
   expect(screen.getByRole('link', { name: 'Курсы' }).nextElementSibling).toBe(profile)
   expect(profile.nextElementSibling).toBe(screen.getByRole('button', { name: 'Выйти' }))
   expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/me', expect.objectContaining({ headers: new Headers({ Authorization: 'Bearer test-access' }) }))
+  fireEvent.click(profile)
+  const main = screen.getByRole('main')
+  expect(main.querySelector('.glass-panel')).toBeNull()
+  expect(await within(main).findByRole('heading', { name: 'Анна' })).toBeTruthy()
+  expect(within(main).getByText('О себе:')).toBeTruthy()
+  expect(within(main).getByText('здесь могла бы быть ваша реклама')).toBeTruthy()
+  expect(within(main).queryByText(email)).toBeNull()
+  expect(within(main).queryByText('Профиль', { exact: true })).toBeNull()
+  expect(within(main).queryByText('1', { exact: true })).toBeNull()
+  expect(profile.getAttribute('aria-current')).toBe('page')
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/auth/me'))).toHaveLength(1)
 })
 
 it('оставляет каталог доступным во время восстановления и после ошибки сети', async () => {
@@ -291,16 +312,62 @@ it('один раз обновляет токен после 401 и сохран
   let logouts = 0
   setup('/', (path, options) => {
     if (path === '/auth/refresh') return json({ access_token: String(++refreshes) })
-    if (path === '/auth/me') return new Headers(options.headers).get('Authorization') === 'Bearer 2' ? json({ id: 1, name: 'Анна' }) : json({}, 401)
+    if (path === '/auth/me') return new Headers(options.headers).get('Authorization') === 'Bearer 2' ? json({ id: 2, email: 'anna@example.org' }) : json({}, 401)
     if (path === '/auth/logout') return ++logouts === 1 ? json({}, 503) : new Response(null, { status: 204 })
+    if (path === '/profiles/2') return json({ username: 'Анна', bio: null })
   })
   fireEvent.click(await screen.findByRole('button', { name: 'Выйти' }))
   expect(await screen.findByText('Не удалось выйти.')).toBeTruthy()
   const profile = screen.getByRole('link', { name: 'Профиль' })
-  expect(profile.getAttribute('href')).toBe('#')
+  expect(profile.getAttribute('href')).toBe('/profile/2')
   expect(screen.getByRole('link', { name: 'Курсы' }).nextElementSibling).toBe(profile)
   expect(profile.nextElementSibling).toBe(screen.getByRole('button', { name: 'Выйти' }))
+  fireEvent.click(profile)
   fireEvent.click(screen.getByRole('button', { name: 'Выйти' }))
-  expect(await within(screen.getByRole('navigation')).findByRole('link', { name: 'Войти' })).toBeTruthy()
+  expect(await screen.findByRole('link', { name: 'Войти' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Анна' })).toBeTruthy()
   expect(refreshes).toBe(2)
+})
+
+it('показывает профиль гостю по прямой ссылке', async () => {
+  const fetcher = setup('/profile/1', path => path === '/profiles/1' ? json({ username: 'Анна', bio: 'Изучаю Python.' }) : undefined)
+  expect(await screen.findByRole('link', { name: 'Войти' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Анна' })).toBeTruthy()
+  expect(screen.getByText('О себе:').parentElement?.textContent).toBe('О себе: Изучаю Python.')
+  expect(screen.getByText('Изучаю Python.')).toBeTruthy()
+  expect(screen.queryByText('здесь могла бы быть ваша реклама')).toBeNull()
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/profiles/1', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+})
+
+it('загружает чужой профиль и отменяет его запрос при переходе к своему', async () => {
+  let previousSignal: AbortSignal | null | undefined
+  setup('/profile/2', (path, options) => {
+    if (path === '/profiles/2') {
+      previousSignal = options.signal
+      return new Promise<Response>(() => {})
+    }
+    if (path === '/profiles/1') return json({ username: 'Анна', bio: null })
+    return courseSession(path)
+  })
+  const ownProfile = await screen.findByRole('link', { name: 'Профиль' })
+  fireEvent.click(ownProfile)
+  expect(await screen.findByRole('heading', { name: 'Анна' })).toBeTruthy()
+  expect(previousSignal?.aborted).toBe(true)
+})
+
+it('различает сбой загрузки и отсутствие профиля и повторяет запрос', async () => {
+  let attempts = 0
+  setup('/profile/2', path => {
+    if (path === '/profiles/2') {
+      attempts++
+      if (attempts === 1) return json({}, 503)
+      if (attempts === 2) return json({}, 404)
+      return json({ username: 'Иван', bio: null })
+    }
+  })
+  expect(await screen.findByText('Не удалось загрузить профиль.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+  expect(await screen.findByRole('heading', { name: 'Профиль не найден' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+  expect(await screen.findByRole('heading', { name: 'Иван' })).toBeTruthy()
 })

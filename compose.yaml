@@ -78,6 +78,19 @@ services:
       submission-db:
         condition: service_started
 
+  profile:
+    volumes:
+      - *jwt-public-key
+    build:
+      context: services/profile
+      additional_contexts:
+        identity: ./packages/platform_identity
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      profile-db:
+        condition: service_started
+
   python-runner:
     build:
       context: services/python_runner
@@ -125,6 +138,15 @@ services:
     volumes:
       - submission-data:/var/lib/postgresql
 
+  profile-db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${PROFILE_DB_ADMIN_NAME}
+      POSTGRES_USER: ${PROFILE_DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${PROFILE_DB_ADMIN_PASSWORD}
+    volumes:
+      - profile-data:/var/lib/postgresql
+
 secrets:
   jwt_private:
     file: ${JWT_KEYS_DIR}/jwt-private.pem
@@ -136,3 +158,4 @@ volumes:
   lesson-data:
   auth-data:
   submission-data:
+  profile-data:

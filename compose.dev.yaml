@@ -50,6 +50,15 @@ services:
     ports:
       - "8004:8000"
 
+  profile:
+    env_file:
+      - .env.dev
+    volumes:
+      - ./services/profile/src:/app/src
+      - ./services/profile/alembic:/app/alembic
+    ports:
+      - "8005:8000"
+
   python-runner:
     env_file:
       - .env.dev
@@ -72,3 +81,7 @@ services:
   submission-db:
     ports:
       - "5436:5432"
+
+  profile-db:
+    ports:
+      - "5437:5432"

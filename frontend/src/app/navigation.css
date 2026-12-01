@@ -50,6 +50,8 @@
   --control-rest-transform: scale(.94, .87);
 
   padding: .35rem .75rem;
+  font-size: var(--button-font-size);
+  font-weight: 560;
 }
 .bar-inner .brand {
   gap: .4rem;

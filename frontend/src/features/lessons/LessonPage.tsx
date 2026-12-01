@@ -2,6 +2,7 @@ import { Children, useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, post } from '../../shared/api/client'
+import { addSoftHyphens } from '../../shared/text/addSoftHyphens'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
 import type { LessonPreview } from './CourseLessons'
@@ -15,16 +16,6 @@ type LessonContent = {
   default_code: string | null
 }
 type Lesson = LessonPreview & { contents: LessonContent[] }
-
-const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : undefined
-
-function addSoftHyphens(paragraph: string) {
-  if (!graphemes) return paragraph
-  // У слитных строк и длинных идентификаторов может не быть словарных переносов.
-  return paragraph.replace(/[\p{L}\p{M}\p{N}_]{24,}/gu, word =>
-    Array.from(graphemes.segment(word), ({ segment }) => segment).join('\u00ad'),
-  )
-}
 
 const proseComponents: Components = {
   p: ({ children }) => <p>

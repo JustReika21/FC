@@ -3,8 +3,8 @@ import { ApiError, post, request } from '../../shared/api/client'
 
 type SessionRequestOptions = Pick<RequestInit, 'method' | 'signal' | 'headers' | 'body'>
 export type SessionRequest = <T>(path: string, options?: SessionRequestOptions) => Promise<T>
-type Session = { status: 'loading' | 'guest' | 'error' } | { status: 'authenticated'; userId: number; name: string; request: SessionRequest }
-type Credentials = { name: string; password: string }
+type Session = { status: 'loading' | 'guest' | 'error' } | { status: 'authenticated'; userId: number; request: SessionRequest }
+type Credentials = { email: string; password: string }
 type Token = { access_token: string }
 type Auth = {
   session: Session
@@ -49,8 +49,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return send()
       }
     }
-    const user = await authenticatedRequest<{ id: number; name: string }>('/auth/me')
-    if (generation.current === version) setSession({ status: 'authenticated', userId: user.id, name: user.name, request: authenticatedRequest })
+    const user = await authenticatedRequest<{ id: number; email: string }>('/auth/me')
+    if (generation.current === version) setSession({ status: 'authenticated', userId: user.id, request: authenticatedRequest })
   }, [])
 
   const restore = useCallback(async () => {

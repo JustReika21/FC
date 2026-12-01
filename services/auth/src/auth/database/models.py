@@ -14,8 +14,8 @@ class User(Base):
     __tablename__ = 'user'
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(
-        String(64), nullable=False, unique=True, index=True
+    email: Mapped[str] = mapped_column(
+        String(254), nullable=False, unique=True, index=True
     )
     password: Mapped[bytes] = mapped_column(nullable=False)
     role: Mapped[int] = mapped_column(Enum(RoleNames), default=RoleNames.USER, nullable=False)

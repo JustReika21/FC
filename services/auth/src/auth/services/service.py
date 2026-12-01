@@ -6,6 +6,7 @@ from auth.database.models import User
 from auth.exc.exceptions import (InvalidToken, TokenNotFound,
                                  UserCreationError, UserLoginError,
                                  UserNotFound)
+from auth.rabbitmq.producer import AuthProducer
 from auth.repositories.repository import UserRepository
 from auth.schemas.schemas import TokenInfo, UserCreate, UserLogin, UserRead
 from auth.services.utils import (REFRESH_TOKEN_TYPE, create_access_token,
@@ -14,23 +15,38 @@ from auth.services.utils import (REFRESH_TOKEN_TYPE, create_access_token,
 
 
 class UserService:
-    def __init__(self, user_repository: UserRepository):
+    def __init__(
+            self,
+            user_repository: UserRepository,
+            producer: AuthProducer,
+    ):
         self.user_repository = user_repository
         self.db = self.user_repository.db
 
+        self.producer = producer
+
     async def create_user(self, data: UserCreate) -> None:
-        if await self.user_repository.get_user_by_name(data):
-            raise UserCreationError('Такой пользователь уже существует')
+        if await self.user_repository.get_user_by_email(data.email):
+            raise UserCreationError('Пользователь с таким адресом электронной почты уже существует')
         password_hash = await run_in_threadpool(hash_password, data.password)
         try:
-            await self.user_repository.create_user(data, password_hash)
+            user = await self.user_repository.create_user(data, password_hash)
             await self.db.commit()
+            await self.db.refresh(user)
         except IntegrityError:
             await self.db.rollback()
-            raise UserCreationError('Такой пользователь уже существует')
+            raise UserCreationError('Пользователь с таким адресом электронной почты уже существует')
+
+        await self.producer.publish(
+            f'user.created',
+            message={
+                'user_id': user.id,
+                'username': data.username,
+            },
+        )
 
     async def validate_auth_user(self, data: UserLogin) -> User:
-        user = await self.user_repository.get_user_by_name(data)
+        user = await self.user_repository.get_user_by_email(data.email)
         if not user:
             raise UserLoginError('Данные не верны')
 

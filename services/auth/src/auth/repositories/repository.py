@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 
 from auth.database.models import RefreshToken, User
-from auth.schemas.schemas import UserCreate, UserLogin
+from auth.schemas.schemas import UserCreate
 from auth.services.utils import hash_token
 from auth.settings import settings
 from sqlalchemy import delete, select
@@ -16,7 +16,7 @@ class UserRepository:
         self.db = db
 
     async def create_user(self, data: UserCreate, password_hash: bytes) -> User:
-        user = User(name=data.name, password=password_hash)
+        user = User(email=data.email, password=password_hash)
         self.db.add(user)
         return user
 
@@ -65,10 +65,10 @@ class UserRepository:
         self.db.add(refresh_token)
         return refresh_token
 
-    async def get_user_by_name(self, data: UserCreate | UserLogin) -> User | None:
+    async def get_user_by_email(self, email: str) -> User | None:
         result = await self.db.execute(
             select(User)
-            .where(User.name == data.name)
+            .where(User.email == email)
         )
         user = result.scalar_one_or_none()
         return user

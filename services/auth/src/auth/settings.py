@@ -16,6 +16,7 @@ class AuthJWT(AuthBase):
 
 class Settings(BaseSettings):
     AUTH_DB_ADMIN_URL: str = 'postgresql+asyncpg://default:default@default-db:5432/default'
+    RABBITMQ_URL: str = 'amqp://default:default@rabbitmq:5672/default'
 
     refresh_cookie_secure: bool = False
     jwt_signing_kid: str = 'primary'

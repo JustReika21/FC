@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from auth.schemas.validators import NAME, PASSWORD
+from auth.schemas.validators import EMAIL, PASSWORD, REGISTRATION_EMAIL, NAME
 
 
 class AuthBase(BaseModel):
@@ -10,18 +10,19 @@ class AuthBase(BaseModel):
 
 
 class UserCreate(AuthBase):
-    name: NAME
+    email: REGISTRATION_EMAIL
+    username: NAME
     password: PASSWORD
 
 
 class UserLogin(AuthBase):
-    name: NAME
+    email: EMAIL
     password: PASSWORD
 
 
 class UserRead(AuthBase):
     id: int
-    name: str
+    email: str
     model_config = ConfigDict(from_attributes=True)
 
 

@@ -9,11 +9,11 @@ from profile.settings import settings
 
 config = context.config
 
-if config.config_file_name is not None:
+if config.config_file_name is not None and config.get_section('loggers') is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
-config.set_main_option('sqlalchemy.url', settings.DATABASE_URL)
+config.set_main_option('sqlalchemy.url', settings.PROFILE_DB_ADMIN_URL)
 
 
 def run_migrations_offline() -> None:
@@ -41,7 +41,7 @@ def do_run_migrations(connection) -> None:
 
 
 async def run_migrations_online() -> None:
-    connectable = create_async_engine(settings.DATABASE_URL)
+    connectable = create_async_engine(settings.PROFILE_DB_ADMIN_URL)
 
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)

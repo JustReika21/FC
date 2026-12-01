@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from '../features/auth/AuthProvider'
 import { AuthForm } from '../features/auth/AuthForm'
 import { CatalogPage, CoursePage } from '../features/courses/Courses'
 import { LessonPage } from '../features/lessons/LessonPage'
+import { ProfilePage } from '../features/profile/ProfilePage'
 
 function Navbar() {
   const { session, logout, restore } = useAuth()
@@ -23,7 +24,7 @@ function Navbar() {
       {session.status === 'error' && <><span role="alert">Не удалось проверить вход.</span><button onClick={restore}>Повторить</button></>}
       {session.status === 'guest' && <><NavLink className="glass-button" to="/register">Регистрация</NavLink><NavLink className="glass-button" to="/login">Войти</NavLink></>}
       {session.status === 'authenticated' && <>
-        <a className="glass-button" href="#">Профиль</a>
+        <NavLink className="glass-button" to={`/profile/${session.userId}`}>Профиль</NavLink>
         <button disabled={pending} onClick={signOut}>Выйти</button>
       </>}
     </div>
@@ -40,6 +41,7 @@ export function App() {
     <Route path="/" element={<CatalogPage />} />
     <Route path="/courses/:courseId" element={<CoursePage />} />
     <Route path="/courses/:courseId/lessons/:lessonId" element={<LessonPage />} />
+    <Route path="/profile/:userId" element={<ProfilePage />} />
     <Route path="/login" element={<AccountPage />} />
     <Route path="/register" element={<AccountPage register />} />
     <Route path="*" element={<main className="container"><section className="glass-panel missing">

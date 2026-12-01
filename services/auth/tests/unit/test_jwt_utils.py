@@ -30,7 +30,7 @@ def jwt_keys(tmp_path_factory):
 
 
 class TestUtils:
-    BASE_USER_MODEL = User(id=1, name='test', password=b'12345', role=RoleNames.USER)
+    BASE_USER_MODEL = User(id=1, email='test@example.com', password=b'12345', role=RoleNames.USER)
     def test_validate_token_type(self):
         payload = {'type': 'access'}
 
@@ -43,7 +43,7 @@ class TestUtils:
     def test_encode_decode_jwt(self, jwt_type):
         payload = {
             'sub': '123',
-            'name': 'test',
+            'email': 'test@example.com',
             'role': 'user',
             'type': jwt_type,
         }
@@ -51,7 +51,7 @@ class TestUtils:
         decoded = utils.decode_jwt(encoded)
 
         assert decoded['sub'] == '123'
-        assert decoded['name'] == 'test'
+        assert decoded['email'] == 'test@example.com'
         assert decoded['type'] == jwt_type
         assert 'exp' in decoded
 

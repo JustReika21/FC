@@ -7,7 +7,8 @@ export function AuthForm({ register = false }: { register?: boolean }) {
   const { state } = useLocation()
   const navigate = useNavigate()
   const { login, session } = useAuth()
-  const [name, setName] = useState<string>(state?.registeredName ?? '')
+  const [email, setEmail] = useState<string>(state?.registeredEmail ?? '')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -18,12 +19,13 @@ export function AuthForm({ register = false }: { register?: boolean }) {
     if (pending) return
     setPending(true)
     setError('')
+    const credentials = { email: email.trim(), password }
     try {
       if (register) {
-        await request('/auth/register', post({ name, password }))
-        navigate('/login', { replace: true, state: { registeredName: name } })
+        await request('/auth/register', post({ ...credentials, username }))
+        navigate('/login', { replace: true, state: { registeredEmail: credentials.email } })
       } else {
-        await login({ name, password })
+        await login(credentials)
         navigate('/', { replace: true })
       }
     } catch (cause) {
@@ -37,9 +39,10 @@ export function AuthForm({ register = false }: { register?: boolean }) {
     <Link className="glass-button back" to="/">← К каталогу</Link>
     <section className="glass-panel form-panel" aria-labelledby="account-title">
       <h1 id="account-title">{title}</h1>
-      {!register && state?.registeredName && <p className="form-message" role="status">Аккаунт создан. Войдите, чтобы продолжить.</p>}
+      {!register && state?.registeredEmail && <p className="form-message" role="status">Аккаунт создан. Войдите, чтобы продолжить.</p>}
       <form onSubmit={submit}>
-        <label>Имя пользователя<input className="field" required autoComplete="username" value={name} onChange={e => setName(e.target.value)} /></label>
+        <label>Электронная почта<input className="field" required type={register ? 'email' : 'text'} inputMode="email" autoComplete={register ? 'email' : 'username'} value={email} onChange={e => setEmail(e.target.value)} /></label>
+        {register && <label>Имя пользователя<input className="field" required autoComplete="username" minLength={2} maxLength={64} value={username} onChange={e => setUsername(e.target.value)} /></label>}
         <label>Пароль<input className="field" required type="password" autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} /></label>
         {error && <p className="form-message" role="alert">{error}</p>}
         <button type="submit" disabled={pending || session.status === 'loading'}>{register ? 'Зарегистрироваться' : 'Войти'}</button>
