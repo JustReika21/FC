@@ -91,3 +91,7 @@ AGENTS.md
 
 # Local JWT keys
 /jwt/
+
+# Uploaded course covers
+/covers/
+/services/course/covers/

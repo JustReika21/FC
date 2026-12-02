@@ -8,8 +8,9 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   const response = await fetch(`/api/v1${path}`, { ...options, credentials: 'same-origin' })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new ApiError(response.status, typeof body?.detail === 'string'
-      ? body.detail : 'Не удалось выполнить запрос. Попробуйте ещё раз.')
+    const message = typeof body?.detail === 'string' ? body.detail : body?.message
+    throw new ApiError(response.status, typeof message === 'string'
+      ? message : 'Не удалось выполнить запрос. Попробуйте ещё раз.')
   }
   if (response.status === 204) return undefined as T
   return response.json()

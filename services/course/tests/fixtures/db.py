@@ -28,4 +28,5 @@ async def test_get_session(test_engine: AsyncEngine) -> AsyncSession:
             session = SessionMaker()
             yield session
             await session.close()
-            await transaction.rollback()
+            if transaction.is_active:
+                await transaction.rollback()

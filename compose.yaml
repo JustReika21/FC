@@ -27,6 +27,7 @@ services:
   course:
     volumes:
       - *jwt-public-key
+      - course-covers:/app/covers
     build:
       context: services/course
       additional_contexts:
@@ -155,6 +156,7 @@ volumes:
   caddy-data:
   rabbitmq-data:
   course-data:
+  course-covers:
   lesson-data:
   auth-data:
   submission-data:

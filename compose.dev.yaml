@@ -20,6 +20,7 @@ services:
     volumes:
       - ./services/course/src:/app/src
       - ./services/course/alembic:/app/alembic
+      - ./services/course/covers:/app/covers
     ports:
       - "8001:8000"
 

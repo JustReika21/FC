@@ -1,8 +1,7 @@
-from sqlalchemy import select, func, Sequence, delete, update
+from sqlalchemy import select, func, Sequence, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.models import Course
-from course.schemas.schemas import CourseUpdateRequest
 
 COURSE_PER_PAGE = 8
 
@@ -10,6 +9,10 @@ COURSE_PER_PAGE = 8
 class CourseRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def lock_for_update(self, course_id: int) -> Course | None:
+        stmt = select(Course).where(Course.id == course_id).with_for_update()
+        return await self.db.scalar(stmt)
 
     def create_course(self, course: Course) -> Course:
         self.db.add(course)
@@ -45,20 +48,14 @@ class CourseRepository:
         result = await self.db.execute(stmt)
         return result.scalars().all()
 
-    async def update_course(self, course_id: int, data: CourseUpdateRequest) -> Course:
-        values = data.model_dump(exclude_unset=True)
-        stmt = (
-            update(Course)
-            .where(Course.id == course_id)
-            .values(**values)
-            .returning(Course)
-        )
-        return await self.db.scalar(stmt)
+    def update_course(self, course: Course, values: dict) -> None:
+        for field, value in values.items():
+            setattr(course, field, value)
 
-    async def delete_course(self, course_id: int) -> int | None:
+    async def delete_course(self, course_id: int) -> Course | None:
         stmt = (
             delete(Course)
             .where(Course.id == course_id)
-            .returning(Course.author_id)
+            .returning(Course)
         )
         return await self.db.scalar(stmt)

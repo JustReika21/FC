@@ -285,7 +285,7 @@ it('после регистрации подставляет email и показ
   expect(main.querySelector('.glass-panel')).toBeNull()
   expect(await within(main).findByRole('heading', { name: 'Анна' })).toBeTruthy()
   expect(within(main).getByText('О себе:')).toBeTruthy()
-  expect(within(main).getByText('здесь могла бы быть ваша реклама')).toBeTruthy()
+  expect(await within(main).findByRole('textbox', { name: 'О себе' })).toHaveProperty('textContent', '')
   expect(within(main).queryByText(email)).toBeNull()
   expect(within(main).queryByText('Профиль', { exact: true })).toBeNull()
   expect(within(main).queryByText('1', { exact: true })).toBeNull()
@@ -336,6 +336,7 @@ it('показывает профиль гостю по прямой ссылк�
   expect(screen.getByText('О себе:').parentElement?.textContent).toBe('О себе: Изучаю Python.')
   expect(screen.getByText('Изучаю Python.')).toBeTruthy()
   expect(screen.queryByText('здесь могла бы быть ваша реклама')).toBeNull()
+  expect(screen.queryByRole('textbox')).toBeNull()
   expect(fetcher).toHaveBeenCalledWith('/api/v1/profiles/1', expect.objectContaining({ signal: expect.any(AbortSignal) }))
 })
 
@@ -370,4 +371,60 @@ it('различает сбой загрузки и отсутствие про�
   expect(await screen.findByRole('heading', { name: 'Профиль не найден' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
   expect(await screen.findByRole('heading', { name: 'Иван' })).toBeTruthy()
+})
+
+it('показывает редактор только владельцу профиля', async () => {
+  setup('/profile/2', path => {
+    if (path === '/profiles/2') return json({ username: 'Иван', bio: null })
+    if (path === '/profiles/1') return json({ username: 'Анна', bio: null })
+    return courseSession(path)
+  })
+  expect(await screen.findByRole('heading', { name: 'Иван' })).toBeTruthy()
+  const ownProfile = await screen.findByRole('link', { name: 'Профиль' })
+  expect(screen.queryByRole('textbox')).toBeNull()
+  fireEvent.click(ownProfile)
+  expect(await screen.findByRole('textbox', { name: 'Имя пользователя' })).toHaveProperty('textContent', 'Анна')
+  expect(screen.getByRole('textbox', { name: 'О себе' }).getAttribute('contenteditable')).toBe('plaintext-only')
+  expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull()
+})
+
+it('сохраняет изменённые поля своего профиля через PATCH и подставляет ответ сервера', async () => {
+  let attempts = 0
+  setup('/profile/1', (path, options) => {
+    if (path === '/profiles/1') return json({ username: 'Анна', bio: 'Изучаю Python.' })
+    if (path === '/profiles') {
+      expect(options.method).toBe('PATCH')
+      expect(new Headers(options.headers).get('Authorization')).toBe('Bearer course-token')
+      expect(JSON.parse(String(options.body))).toEqual({ bio: null })
+      return ++attempts === 1 ? json({ message: 'Произошла ошибка при обновлении профиля' }, 400)
+        : json({ username: 'Анна', bio: null })
+    }
+    return courseSession(path)
+  })
+
+  const username = await screen.findByRole('textbox', { name: 'Имя пользователя' })
+  const bio = screen.getByRole('textbox', { name: 'О себе' })
+  expect(username.textContent).toBe('Анна')
+  expect(bio.textContent).toBe('Изучаю Python.')
+  username.textContent = 'Другое имя'
+  fireEvent.input(username)
+  fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+  expect(attempts).toBe(0)
+  expect(username.textContent).toBe('Анна')
+
+  expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull()
+  bio.textContent = 'а'.repeat(129)
+  fireEvent.input(bio)
+  expect(screen.getByText('Описание должно содержать не более 128 символов.')).toBeTruthy()
+  const save = screen.getByRole('button', { name: 'Сохранить' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  bio.textContent = ''
+  fireEvent.input(bio)
+  fireEvent.click(save)
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Произошла ошибка при обновлении профиля')
+  expect(bio.textContent).toBe('')
+  fireEvent.click(save)
+  expect(await screen.findByRole('textbox', { name: 'О себе' })).toHaveProperty('textContent', '')
+  expect(await screen.findByRole('textbox', { name: 'О себе' })).toBe(bio)
+  expect(attempts).toBe(2)
 })

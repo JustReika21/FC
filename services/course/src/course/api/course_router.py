@@ -1,6 +1,7 @@
 from fastapi import APIRouter, status, Depends, Query
 
-from course.rabbitmq.producer import CourseProducer
+from course.api.course_request import course_request_openapi, read_course_create_request, \
+    read_course_update_request
 from course.schemas.schemas import CourseCreateRequest, CourseCreateResponse, \
     CourseRead, PaginatedCoursePreview, CurrentUser, CourseUpdateRequest
 from course.services.course_service import CourseService
@@ -13,11 +14,12 @@ course_router = APIRouter()
     '',
     response_model=CourseCreateResponse,
     status_code=status.HTTP_201_CREATED,
+    openapi_extra=course_request_openapi(CourseCreateRequest),
 )
 async def create_course(
-        data: CourseCreateRequest,
-        service: CourseService = Depends(get_course_service),
         user: CurrentUser = Depends(get_current_user),
+        data: CourseCreateRequest = Depends(read_course_create_request),
+        service: CourseService = Depends(get_course_service),
 ):
     return await service.create_course(data, user)
 
@@ -50,13 +52,15 @@ async def get_course(
     '/{course_id}',
     response_model=CourseRead,
     status_code=status.HTTP_200_OK,
+    openapi_extra=course_request_openapi(CourseUpdateRequest),
 )
 async def update_course(
         course_id: int,
-        data: CourseUpdateRequest,
+        user: CurrentUser = Depends(get_current_user),
+        data: CourseUpdateRequest = Depends(read_course_update_request),
         service: CourseService = Depends(get_course_service),
 ):
-    return await service.update_course(course_id, data)
+    return await service.update_course(course_id, data, user)
 
 
 @course_router.get(

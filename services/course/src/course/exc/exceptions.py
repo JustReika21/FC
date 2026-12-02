@@ -14,6 +14,18 @@ class PermissionDenied(CourseException):
     pass
 
 
+class InvalidCourseCoverError(CourseException):
+    pass
+
+
+class CourseCoverTooLargeError(CourseException):
+    pass
+
+
+class CourseCoverStorageError(CourseException):
+    pass
+
+
 class EnrollmentCreationError(CourseException):
     pass
 

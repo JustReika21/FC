@@ -2,6 +2,7 @@ from typing import List
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from course.schemas.cover import CourseCoverUpload
 from course.schemas.validators import Title, Description
 
 
@@ -12,7 +13,7 @@ class CourseBase(BaseModel):
 class CourseCreateRequest(CourseBase):
     title: Title
     description: Description
-    # cover:
+    cover: CourseCoverUpload | None = None
 
 
 class CourseCreateResponse(CourseBase):
@@ -24,7 +25,7 @@ class CourseCreateResponse(CourseBase):
 class CourseUpdateRequest(CourseBase):
     title: Title | None = None
     description: Description | None = None
-    # cover:
+    cover: CourseCoverUpload | None = None
 
     model_config = ConfigDict(extra='forbid')
 
@@ -33,7 +34,7 @@ class CourseUpdateRequest(CourseBase):
         if not self.model_fields_set:
             raise ValueError('Укажите хотя бы одно поле для обновления')
         if any(
-                getattr(self, field) is None
+                field != 'cover' and getattr(self, field) is None
                 for field in self.model_fields_set
         ):
             raise ValueError('Поля обновления не могут быть null')
@@ -43,7 +44,8 @@ class CourseUpdateRequest(CourseBase):
 class CoursePreview(CourseBase):
     id: int
     title: str
-    description: str
+    description: str | None
+    cover: str
 
     model_config = ConfigDict(from_attributes=True)
 

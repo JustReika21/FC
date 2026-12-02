@@ -27,11 +27,11 @@
 		}
 		reverse_proxy @course_post course:8000
 
-		@course_delete {
-			method DELETE
+		@course_write {
+			method PATCH DELETE
 			path_regexp ^/api/v1/courses/[0-9]+$
 		}
-		reverse_proxy @course_delete course:8000
+		reverse_proxy @course_write course:8000
 
 		@lesson_get {
 			method GET
@@ -74,6 +74,12 @@
 			path_regexp ^/api/v1/profiles/[0-9]+$
 		}
 		reverse_proxy @profile_get profile:8000
+
+		@profile_patch {
+			method PATCH
+			path /api/v1/profiles
+		}
+		reverse_proxy @profile_patch profile:8000
 
 		@unknown_api path /api /api/*
 		respond @unknown_api "Маршрут не найден" 404

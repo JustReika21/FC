@@ -1,8 +1,15 @@
-import pytest
+from unittest.mock import AsyncMock
 
-from course.exc.exceptions import CourseNotFoundError
+import pytest
+from sqlalchemy.exc import IntegrityError
+
+from course.database.models import Course
+from course.exc.exceptions import CourseCreationError, CourseNotFoundError
 from course.repositories.course_repository import COURSE_PER_PAGE
-from course.schemas.schemas import CourseCreateRequest
+from course.schemas.cover import CourseCoverUpload
+from course.schemas.schemas import CourseCreateRequest, CourseUpdateRequest
+from course.services.course_cover_storage import DEFAULT_COURSE_COVER_PATH
+from course.settings import settings
 from stubs.course_repository_stub import TOTAL_COURSES
 
 
@@ -49,3 +56,22 @@ class TestCourseService:
     ):
         with pytest.raises(CourseNotFoundError):
             await course_service.delete_course(self.NOT_EXISTING_COURSE_ID, test_default_user)
+
+    @pytest.mark.asyncio
+    async def test_update_failure_preserves_previous_cover(
+            self, course_service, db_mock, test_default_user, tmp_path, monkeypatch,
+    ):
+        monkeypatch.setattr(settings, 'COURSE_COVER_DIR', tmp_path)
+        original = tmp_path / 'old.jpg'
+        original.write_bytes(DEFAULT_COURSE_COVER_PATH.read_bytes())
+        course = Course(id=1, author_id=test_default_user.id, cover_filename=original.name)
+        course_service.repo.get_course = AsyncMock(return_value=course)
+        data = CourseUpdateRequest(cover=CourseCoverUpload(data=original.read_bytes()))
+        db_mock.flush.side_effect = IntegrityError(None, None, Exception())
+
+        with pytest.raises(CourseCreationError):
+            await course_service.update_course(course.id, data, test_default_user)
+
+        db_mock.rollback.assert_awaited_once()
+        db_mock.commit.assert_not_awaited()
+        assert list(tmp_path.iterdir()) == [original]

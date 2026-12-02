@@ -8,3 +8,11 @@ class ProfileCreationError(ProfileException):
 
 class ProfileNotFoundError(ProfileException):
     pass
+
+
+class ProfileUpdateError(ProfileException):
+    pass
+
+
+class ProfileAccessDenied(ProfileException):
+    pass

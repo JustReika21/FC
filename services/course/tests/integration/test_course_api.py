@@ -1,6 +1,8 @@
 import pytest
 from httpx import AsyncClient
 
+from course.repositories.course_repository import COURSE_PER_PAGE
+
 
 class TestAPI:
     API_PATH = 'api/v1/courses'
@@ -66,9 +68,9 @@ class TestAPI:
         ('total', 'page', 'expected_courses', 'expected_pages'), [
             (0, 1, 0, 0),
             (1, 1, 1, 1),
-            (10, 1, 10, 1),
-            (10, 2, 0, 1),
-            (11, 2, 1, 2)
+            (COURSE_PER_PAGE, 1, COURSE_PER_PAGE, 1),
+            (COURSE_PER_PAGE, 2, 0, 1),
+            (COURSE_PER_PAGE + 1, 2, 1, 2),
         ]
     )
     async def test_get_courses(
@@ -90,7 +92,7 @@ class TestAPI:
     async def test_get_courses_returns_different_courses_on_pages(
             self, client: AsyncClient, create_course
     ):
-        [await create_course() for _ in range(11)]
+        [await create_course() for _ in range(COURSE_PER_PAGE + 1)]
         response_page_1 = await client.get(self.API_PATH, params={'page': 1})
         response_page_2 = await client.get(self.API_PATH, params={'page': 2})
 

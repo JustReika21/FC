@@ -3,7 +3,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from course.database.models import Course
 from course.repositories.course_repository import COURSE_PER_PAGE
-from course.schemas.schemas import CourseCreateRequest
 
 
 TOTAL_COURSES = 100
@@ -39,7 +38,9 @@ class CourseRepositoryStub:
             for i in range(start, end)
         ]
 
-    async def delete_course(self, course_id: int) -> int | None:
-        if course_id == 1:
-            return 1
-        return None
+    def update_course(self, course: Course, values: dict) -> None:
+        for field, value in values.items():
+            setattr(course, field, value)
+
+    async def delete_course(self, course_id: int) -> Course | None:
+        return await self.get_course(course_id)

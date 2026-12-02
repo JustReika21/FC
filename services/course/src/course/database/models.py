@@ -1,6 +1,8 @@
-from sqlalchemy import String, UniqueConstraint, SmallInteger
+from sqlalchemy import String, Text, UniqueConstraint, SmallInteger
 from sqlalchemy.orm import Mapped, mapped_column, DeclarativeBase, relationship
 from sqlalchemy.sql.schema import ForeignKey
+
+from course.settings import DEFAULT_COURSE_COVER
 
 
 class Base(DeclarativeBase):
@@ -15,7 +17,7 @@ class Course(Base):
     title: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(String(4096), nullable=True)
     total_lessons: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
-    # cover:
+    cover_filename: Mapped[str] = mapped_column(Text, nullable=False, server_default=DEFAULT_COURSE_COVER)
     enrollments: Mapped[list['Enrollment']] = relationship(
         back_populates='course',
         order_by='Enrollment.id',

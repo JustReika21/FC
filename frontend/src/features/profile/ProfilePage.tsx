@@ -1,15 +1,26 @@
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { ApiError } from '../../shared/api/client'
-import { addSoftHyphens } from '../../shared/text/addSoftHyphens'
+import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
+import { ProfileEditor } from './ProfileEditor'
+import { ProfileInfo, type ProfileRead } from './ProfileInfo'
 
-type ProfileRead = { username: string; bio: string | null }
+function ProfileCard({ profile, editRequest }: { profile: ProfileRead; editRequest?: SessionRequest }) {
+  const [current, setCurrent] = useState(profile)
+
+  return <div className="glass-card profile-card">
+    {editRequest ? <ProfileEditor profile={current} request={editRequest} onSave={setCurrent} />
+      : <ProfileInfo profile={current} />}
+  </div>
+}
 
 export function ProfilePage() {
   const { userId = '' } = useParams()
+  const { session } = useAuth()
   const path = /^\d+$/.test(userId) ? `/profiles/${userId}` : null
   const { result, retry } = useResource<ProfileRead>(path)
-  const bio = result.status === 'success' ? result.data.bio?.trim() : undefined
+  const editRequest = session.status === 'authenticated' && session.userId === Number(userId) ? session.request : undefined
 
   return <main className="container profile-page">
     {path === null ? <h1 className="profile-name">Профиль не найден</h1> : <>
@@ -20,16 +31,7 @@ export function ProfilePage() {
           : <p role="alert">Не удалось загрузить профиль.</p>}
         <button onClick={retry}>Повторить</button>
       </div>}
-      {result.status === 'success' && <div className="glass-card profile-card">
-        <div className="profile-header">
-          <span className="profile-avatar" aria-hidden="true">{Array.from(result.data.username.trim())[0]?.toLocaleUpperCase('ru') ?? '?'}</span>
-          <h1 className="profile-name">{result.data.username}</h1>
-        </div>
-        <dl className="profile-bio">
-          <dt>О себе:</dt>{' '}
-          <dd className={bio ? undefined : 'profile-bio-placeholder'}>{bio ? addSoftHyphens(bio) : 'здесь могла бы быть ваша реклама'}</dd>
-        </dl>
-      </div>}
+      {result.status === 'success' && <ProfileCard key={userId} profile={result.data} editRequest={editRequest} />}
     </>}
   </main>
 }

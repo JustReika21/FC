@@ -48,3 +48,77 @@
 }
 
 .profile-bio-placeholder { color: #6e6a66; }
+
+.profile-editable {
+  cursor: text;
+  caret-color: var(--ink);
+}
+
+.profile-editable:focus { outline: none; }
+
+.profile-editable-bio[data-empty="true"] { color: #6e6a66; }
+
+.profile-editable-bio[data-empty="true"]:not(:focus)::before {
+  content: attr(aria-placeholder);
+  pointer-events: none;
+}
+
+.profile-editable-bio[data-empty="true"]:focus {
+  display: inline-block;
+  min-inline-size: 1ch;
+  min-block-size: 1lh;
+  vertical-align: top;
+}
+
+@media (hover: hover) {
+  .profile-editable[contenteditable="plaintext-only"] {
+    position: relative;
+  }
+
+  .profile-editable[contenteditable="plaintext-only"]::after {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: calc(100% + .4rem);
+    z-index: 1;
+    padding: .3rem .6rem;
+    border-radius: .4rem;
+    background: var(--chestnut);
+    box-shadow: var(--panel-shadow);
+    color: var(--page-background);
+    content: 'Изменить';
+    font-size: .8125rem;
+    font-weight: 560;
+    letter-spacing: normal;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    translate: 0 .25rem;
+  }
+
+  .profile-editable[contenteditable="plaintext-only"]:hover:not(:focus) {
+    color: #a3440b;
+  }
+
+  .profile-editable[contenteditable="plaintext-only"]:hover:not(:focus)::after {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .profile-editable[contenteditable="plaintext-only"] {
+    transition: color 180ms ease-out;
+  }
+
+  .profile-editable[contenteditable="plaintext-only"]::after {
+    transition: opacity 180ms ease-out, translate 180ms ease-out;
+  }
+}
+
+.profile-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: 1rem;
+}
