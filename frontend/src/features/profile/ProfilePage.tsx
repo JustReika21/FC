@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { ApiError } from '../../shared/api/client'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
+import { ProfileCourses } from './ProfileCourses'
 import { ProfileEditor } from './ProfileEditor'
 import { ProfileInfo, type ProfileRead } from './ProfileInfo'
 
@@ -31,7 +32,10 @@ export function ProfilePage() {
           : <p role="alert">Не удалось загрузить профиль.</p>}
         <button onClick={retry}>Повторить</button>
       </div>}
-      {result.status === 'success' && <ProfileCard key={userId} profile={result.data} editRequest={editRequest} />}
+      {result.status === 'success' && <>
+        <ProfileCard key={userId} profile={result.data} editRequest={editRequest} />
+        <ProfileCourses userId={userId} ownProfile={Boolean(editRequest)} />
+      </>}
     </>}
   </main>
 }

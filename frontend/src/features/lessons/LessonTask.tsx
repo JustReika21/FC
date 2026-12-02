@@ -30,7 +30,7 @@ function TestCasePreview({ lessonId, contentId, request }: Pick<LessonTaskProps,
       <button className="lesson-dialog-button" type="button" onClick={retry}>Повторить</button>
     </div>}
     {result.status === 'success' && (result.data.test_cases.length === 0 ? <p>Тест-кейсов пока нет.</p> :
-      <ol className="lesson-test-case-list" role="list">{result.data.test_cases.slice(0, 3).map(testCase =>
+      <ol className="plain-list lesson-test-case-list" role="list">{result.data.test_cases.slice(0, 3).map(testCase =>
         <li key={testCase.id}>
           <h5>Тест-кейс {testCase.position}</h5>
           <dl className="lesson-test-case-values">

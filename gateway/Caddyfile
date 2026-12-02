@@ -17,7 +17,7 @@
 
 		@course_get {
 			method GET
-			path_regexp ^/api/v1/(courses(/[0-9]+)?|enrollments/[0-9]+/(progress|total_completed_lessons))$
+			path_regexp ^/api/v1/(courses(/[0-9]+(/is_owner)?)?|enrollments/[0-9]+(/(progress|total_completed_lessons))?)$
 		}
 		reverse_proxy @course_get course:8000
 

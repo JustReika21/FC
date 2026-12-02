@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../src/app/App'
+import defaultCover from '../src/features/courses/assets/default.jpg'
 
 type Handler = (path: string, options: RequestInit) => Response | Promise<Response> | undefined
 const json = (value: unknown, status = 200) => Response.json(value, { status })
@@ -13,6 +14,7 @@ function setup(path: string, handler: Handler) {
     if (result) return result
     if (url === '/api/v1/auth/refresh') return json({}, 404)
     if (url === '/api/v1/courses?page=1') return json(emptyCatalog)
+    if (/^\/api\/v1\/enrollments\/\d+\?page=1$/.test(url)) return json({ ...emptyCatalog, limit: 10 })
     throw new Error('Неожиданный запрос ' + url)
   })
   vi.stubGlobal('fetch', fetcher)
@@ -21,6 +23,29 @@ function setup(path: string, handler: Handler) {
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it('показывает обложки из каталога и подставляет стандартную при ошибке', async () => {
+  const cover = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII='
+  setup('/', path => {
+    if (path === '/courses?page=1') return json({
+      ...emptyCatalog,
+      courses: [
+        { id: 3, title: 'Алгебра', description: null, cover },
+        { id: 4, title: 'Геометрия', description: null },
+      ],
+      pages: 1,
+      total: 2,
+    })
+  })
+
+  const algebra = await screen.findByRole('link', { name: 'Алгебра' })
+  const image = algebra.querySelector('img')!
+  const geometry = screen.getByRole('link', { name: 'Геометрия' })
+  expect(image.getAttribute('src')).toBe(cover)
+  expect(geometry.querySelector('img')?.getAttribute('src')).toBe(defaultCover)
+  fireEvent.error(image)
+  expect(image.getAttribute('src')).toBe(defaultCover)
+})
 
 it('загружает страницу каталога из URL и отменяет её запрос при переходе', async () => {
   let firstSignal: AbortSignal | null | undefined
@@ -75,6 +100,92 @@ function courseSession(path: string) {
   if (path === '/courses/5') return json({ id: 5, title: 'Оптика' })
   if (path === '/courses/5/lessons') return json(lessons)
 }
+
+it('показывает автору ссылку на редактор и проверяет владельца после перехода', async () => {
+  const fetcher = setup('/courses/5', path => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === '/courses/5/lessons') return json([])
+    if (path === '/courses/5/is_owner?user_id=1') return json(true)
+    return courseSession(path)
+  })
+
+  const edit = await screen.findByRole('link', { name: 'Редактировать' })
+  expect(edit.getAttribute('href')).toBe('/courses/5/edit/')
+  expect(fetcher.mock.calls.some(([url]) => url.includes('/is_owner'))).toBe(false)
+  fireEvent.click(edit)
+  expect(await screen.findByText('Редактор курса пока в разработке.')).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/courses/5/is_owner?user_id=1', expect.objectContaining({
+    signal: expect.any(AbortSignal),
+  }))
+})
+
+it.each([false, true])('скрывает ссылку на редактор от зрителя с активной сессией %s', async authenticated => {
+  setup('/courses/5', path => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 2 })
+    if (path === '/courses/5/lessons') return json([])
+    if (authenticated) return courseSession(path)
+  })
+
+  await screen.findByRole('link', { name: authenticated ? 'Профиль' : 'Войти' })
+  await screen.findByRole('heading', { name: 'Оптика' })
+  expect(screen.queryByRole('link', { name: 'Редактировать' })).toBeNull()
+})
+
+it('при прямом переходе в редактор повторяет проверку после сбоя и показывает отказ', async () => {
+  let attempts = 0
+  setup('/courses/5/edit/', path => {
+    if (path === '/courses/5/is_owner?user_id=1') return ++attempts === 1 ? json({}, 503) : json(false)
+    return courseSession(path)
+  })
+
+  expect(await screen.findByText('Не удалось проверить право на редактирование.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить проверку' }))
+  expect(await screen.findByText('Редактировать курс может только его автор.')).toBeTruthy()
+  expect(screen.queryByText('Редактор курса пока в разработке.')).toBeNull()
+})
+
+it('предлагает гостю войти при прямом переходе в редактор', async () => {
+  const fetcher = setup('/courses/5/edit/', () => undefined)
+  expect(await screen.findByText('Войдите', { selector: 'main a' })).toHaveProperty('pathname', '/login')
+  expect(fetcher.mock.calls.some(([url]) => url.includes('/is_owner'))).toBe(false)
+})
+
+it('показывает форму из навигации и открывает созданный курс после исправления ошибки', async () => {
+  let attempts = 0
+  const fetcher = setup('/', (path, options) => {
+    if (path === '/courses' && options.method === 'POST') {
+      return ++attempts === 1 ? json({ detail: 'Не удалось создать курс.' }, 503) : json({ id: 5 }, 201)
+    }
+    return courseSession(path)
+  })
+  fireEvent.click(await screen.findByRole('link', { name: 'Создать курс' }))
+
+  const title = screen.getByRole('textbox', { name: 'Название курса' })
+  const submit = screen.getByRole('button', { name: 'Создать курс' })
+  fireEvent.change(title, { target: { value: ' Я ' } })
+  fireEvent.click(submit)
+  expect(screen.getByRole('alert').textContent).toBe('Название должно содержать от 2 до 64 символов.')
+  expect(attempts).toBe(0)
+
+  fireEvent.change(title, { target: { value: ' Оптика ' } })
+  fireEvent.click(submit)
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Не удалось создать курс.')
+  expect(title).toHaveProperty('value', ' Оптика ')
+  fireEvent.click(submit)
+  expect(await screen.findByRole('heading', { name: 'Оптика' })).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/courses', expect.objectContaining({
+    method: 'POST',
+    headers: new Headers({ Authorization: 'Bearer course-token', 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ title: 'Оптика', description: null }),
+  }))
+})
+
+it('предлагает войти гостю, который открыл страницу создания курса напрямую', async () => {
+  setup('/courses/new', () => undefined)
+  expect(await screen.findByText('Войдите', { selector: 'main a' })).toHaveProperty('pathname', '/login')
+  expect(screen.queryByRole('link', { name: 'Создать курс' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Создать курс' })).toBeNull()
+})
 
 it('открывает пройденный и следующий урок по их ID и блокирует последующие', async () => {
   const fetcher = setup('/courses/5', path => {
@@ -277,15 +388,15 @@ it('после регистрации подставляет email и показ
   expect(await screen.findByRole('heading', { name: 'Каталог курсов' })).toBeTruthy()
   const profile = screen.getByRole('link', { name: 'Профиль' })
   expect(profile.getAttribute('href')).toBe('/profile/1')
-  expect(screen.getByRole('link', { name: 'Курсы' }).nextElementSibling).toBe(profile)
+  expect(screen.getByRole('link', { name: 'Создать курс' }).nextElementSibling).toBe(profile)
   expect(profile.nextElementSibling).toBe(screen.getByRole('button', { name: 'Выйти' }))
   expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/me', expect.objectContaining({ headers: new Headers({ Authorization: 'Bearer test-access' }) }))
   fireEvent.click(profile)
   const main = screen.getByRole('main')
-  expect(main.querySelector('.glass-panel')).toBeNull()
   expect(await within(main).findByRole('heading', { name: 'Анна' })).toBeTruthy()
   expect(within(main).getByText('О себе:')).toBeTruthy()
   expect(await within(main).findByRole('textbox', { name: 'О себе' })).toHaveProperty('textContent', '')
+  expect(await within(main).findByText('Вы пока не записаны ни на один курс.')).toBeTruthy()
   expect(within(main).queryByText(email)).toBeNull()
   expect(within(main).queryByText('Профиль', { exact: true })).toBeNull()
   expect(within(main).queryByText('1', { exact: true })).toBeNull()
@@ -320,7 +431,7 @@ it('один раз обновляет токен после 401 и сохран
   expect(await screen.findByText('Не удалось выйти.')).toBeTruthy()
   const profile = screen.getByRole('link', { name: 'Профиль' })
   expect(profile.getAttribute('href')).toBe('/profile/2')
-  expect(screen.getByRole('link', { name: 'Курсы' }).nextElementSibling).toBe(profile)
+  expect(screen.getByRole('link', { name: 'Создать курс' }).nextElementSibling).toBe(profile)
   expect(profile.nextElementSibling).toBe(screen.getByRole('button', { name: 'Выйти' }))
   fireEvent.click(profile)
   fireEvent.click(screen.getByRole('button', { name: 'Выйти' }))
@@ -329,8 +440,20 @@ it('один раз обновляет токен после 401 и сохран
   expect(refreshes).toBe(2)
 })
 
-it('показывает профиль гостю по прямой ссылке', async () => {
-  const fetcher = setup('/profile/1', path => path === '/profiles/1' ? json({ username: 'Анна', bio: 'Изучаю Python.' }) : undefined)
+it('показывает гостю профиль и страницы его курсов по прямой ссылке', async () => {
+  let previousSignal: AbortSignal | null | undefined
+  const cover = 'data:image/jpeg;base64,Y292ZXI='
+  const fetcher = setup('/profile/1?page=2', (path, options) => {
+    if (path === '/profiles/1') return json({ username: 'Анна', bio: 'Изучаю Python.' })
+    if (path === '/enrollments/1?page=2') {
+      previousSignal = options.signal
+      expect(new Headers(options.headers).has('Authorization')).toBe(false)
+      return json({ courses: [{ id: 5, title: 'Python', cover, total_lessons: 4, lessons_completed: 3 }], total: 11, page: 2, limit: 10, pages: 2 })
+    }
+    if (path === '/enrollments/1?page=1') {
+      return json({ courses: [{ id: 8, title: 'Алгебра', cover, total_lessons: 0, lessons_completed: 0 }], total: 11, page: 1, limit: 10, pages: 2 })
+    }
+  })
   expect(await screen.findByRole('link', { name: 'Войти' })).toBeTruthy()
   expect(await screen.findByRole('heading', { name: 'Анна' })).toBeTruthy()
   expect(screen.getByText('О себе:').parentElement?.textContent).toBe('О себе: Изучаю Python.')
@@ -338,6 +461,34 @@ it('показывает профиль гостю по прямой ссылк�
   expect(screen.queryByText('здесь могла бы быть ваша реклама')).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(fetcher).toHaveBeenCalledWith('/api/v1/profiles/1', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+  const courses = screen.getByRole('region', { name: 'Курсы пользователя' })
+  const card = await within(courses).findByRole('link', { name: 'Python' })
+  expect(card.getAttribute('href')).toBe('/courses/5')
+  expect(card.querySelector('img')?.getAttribute('src')).toBe(cover)
+  const progress = within(card).getByRole('progressbar', { name: 'Прогресс курса «Python»', value: { now: 3, max: 4 } })
+  expect(within(progress).getByText('3/4')).toBeTruthy()
+  expect(within(courses).getByText('Страница 2 из 2')).toBeTruthy()
+  fireEvent.click(within(courses).getByRole('link', { name: '← Назад' }))
+  expect(await within(courses).findByRole('link', { name: 'Алгебра' })).toBeTruthy()
+  expect(within(courses).getByText('0/0')).toBeTruthy()
+  expect(within(courses).queryByRole('link', { name: 'Python' })).toBeNull()
+  expect(previousSignal?.aborted).toBe(true)
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/v1/profiles/1')).toHaveLength(1)
+})
+
+it('повторяет загрузку курсов профиля после ошибки и показывает пустой список', async () => {
+  let attempts = 0
+  const fetcher = setup('/profile/2', path => {
+    if (path === '/profiles/2') return json({ username: 'Иван', bio: null })
+    if (path === '/enrollments/2?page=1' && ++attempts === 1) return json({}, 503)
+  })
+
+  const courses = await screen.findByRole('region', { name: 'Курсы пользователя' })
+  expect(await within(courses).findByText('Не удалось загрузить курсы.')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Иван' })).toBeTruthy()
+  fireEvent.click(within(courses).getByRole('button', { name: 'Повторить' }))
+  expect(await within(courses).findByText('У пользователя пока нет курсов.')).toBeTruthy()
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/v1/profiles/2')).toHaveLength(1)
 })
 
 it('загружает чужой профиль и отменяет его запрос при переходе к своему', async () => {

@@ -1,10 +1,6 @@
 @import '@fontsource-variable/inter/standard.css';
-@import './theme.css';
-@import './core.css';
-@import './controls.css';
-@import './surfaces.css';
-@import './navigation.css';
-@import '../features/courses/catalog.css';
+@import './base.css';
+@import './ui.css';
 @import '../features/courses/course.css';
 @import '../features/lessons/lesson.css';
 @import '../features/auth/auth.css';

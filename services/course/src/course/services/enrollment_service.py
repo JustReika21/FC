@@ -1,10 +1,13 @@
 from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from course.database.models import Enrollment
 from course.exc.exceptions import EnrollmentCreationError, \
-    EnrollmentNotFoundError
-from course.repositories.enrollment_repository import EnrollmentRepository
-from course.schemas.schemas import CurrentUser, EnrollmentResponse
+    EnrollmentNotFoundError, PermissionDenied
+from course.repositories.enrollment_repository import EnrollmentRepository, ENROLLMENTS_PER_PAGE
+from course.schemas.schemas import CurrentUser, EnrollmentResponse, \
+    PaginatedUserEnrollments, UserEnrollmentsRead
+from course.services.course_cover_storage import read_course_cover
 
 
 class EnrollmentService:
@@ -36,6 +39,34 @@ class EnrollmentService:
         except IntegrityError:
             await self.db.rollback()
             raise EnrollmentCreationError('Ошибка записи на курс')
+
+    async def get_user_enrollments(
+            self,
+            user_id: int,
+            page: int,
+    ) -> PaginatedUserEnrollments:
+        total_enrollments = await self.repo.get_total_enrollments(user_id)
+        pages = (total_enrollments + ENROLLMENTS_PER_PAGE - 1) // ENROLLMENTS_PER_PAGE
+        enrollments = await self.repo.get_user_enrollments(user_id, page) if page <= pages else []
+
+        courses = await run_in_threadpool(lambda: [
+            UserEnrollmentsRead(
+                id=enrollment.course.id,
+                title=enrollment.course.title,
+                cover=read_course_cover(enrollment.course.cover_filename),
+                total_lessons=enrollment.course.total_lessons,
+                lessons_completed=enrollment.completed_lessons,
+            )
+            for enrollment in enrollments
+        ])
+
+        return PaginatedUserEnrollments(
+            courses=courses,
+            total=total_enrollments,
+            page=page,
+            limit=ENROLLMENTS_PER_PAGE,
+            pages=pages,
+        )
 
     async def is_user_enrolled(self, course_id: int, user_id: int) -> bool:
         enrolled = await self.repo.is_user_enrolled(course_id, user_id)

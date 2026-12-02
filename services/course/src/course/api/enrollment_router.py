@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from course.dependencies import get_enrollment_service, get_current_user
-from course.schemas.schemas import EnrollmentResponse, CurrentUser
+from course.schemas.schemas import EnrollmentResponse, CurrentUser, PaginatedUserEnrollments
 from course.services.enrollment_service import EnrollmentService
 
 enrollment_router = APIRouter()
@@ -18,6 +18,19 @@ async def create_enrollment(
         user: CurrentUser = Depends(get_current_user),
 ):
     return await service.create_enrollment(course_id, user)
+
+
+@enrollment_router.get(
+    '/{user_id}',
+    response_model=PaginatedUserEnrollments,
+    status_code=status.HTTP_200_OK,
+)
+async def get_user_enrollments(
+        user_id: int,
+        page: int = Query(1, ge=1),
+        service: EnrollmentService = Depends(get_enrollment_service),
+):
+    return await service.get_user_enrollments(user_id, page)
 
 
 @enrollment_router.get(

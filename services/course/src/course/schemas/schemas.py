@@ -84,3 +84,19 @@ class EnrollmentResponse(CourseBase):
 class EnrollmentProgressData(CourseBase):
     total_lessons: int
     completed_lessons: int
+
+
+class UserEnrollmentsRead(CourseBase):
+    id: int
+    title: str
+    cover: str
+    total_lessons: int
+    lessons_completed: int
+
+
+class PaginatedUserEnrollments(CourseBase):
+    courses: List[UserEnrollmentsRead]
+    total: int
+    page: int
+    limit: int
+    pages: int

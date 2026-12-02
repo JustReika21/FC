@@ -3,6 +3,8 @@ import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider'
 import { AuthForm } from '../features/auth/AuthForm'
 import { CatalogPage, CoursePage } from '../features/courses/Courses'
+import { CreateCoursePage } from '../features/courses/CreateCoursePage'
+import { EditCoursePage } from '../features/courses/EditCoursePage'
 import { LessonPage } from '../features/lessons/LessonPage'
 import { ProfilePage } from '../features/profile/ProfilePage'
 
@@ -24,6 +26,7 @@ function Navbar() {
       {session.status === 'error' && <><span role="alert">Не удалось проверить вход.</span><button onClick={restore}>Повторить</button></>}
       {session.status === 'guest' && <><NavLink className="glass-button" to="/register">Регистрация</NavLink><NavLink className="glass-button" to="/login">Войти</NavLink></>}
       {session.status === 'authenticated' && <>
+        <NavLink className="glass-button" to="/courses/new">Создать курс</NavLink>
         <NavLink className="glass-button" to={`/profile/${session.userId}`}>Профиль</NavLink>
         <button disabled={pending} onClick={signOut}>Выйти</button>
       </>}
@@ -39,12 +42,14 @@ function AccountPage({ register = false }: { register?: boolean }) {
 export function App() {
   return <AuthProvider><Navbar /><Routes>
     <Route path="/" element={<CatalogPage />} />
+    <Route path="/courses/new" element={<CreateCoursePage />} />
     <Route path="/courses/:courseId" element={<CoursePage />} />
+    <Route path="/courses/:courseId/edit/" element={<EditCoursePage />} />
     <Route path="/courses/:courseId/lessons/:lessonId" element={<LessonPage />} />
     <Route path="/profile/:userId" element={<ProfilePage />} />
     <Route path="/login" element={<AccountPage />} />
     <Route path="/register" element={<AccountPage register />} />
-    <Route path="*" element={<main className="container"><section className="glass-panel missing">
+    <Route path="*" element={<main className="container"><section className="missing">
       <h1>Страница не найдена</h1><Link className="glass-button back" to="/">← К каталогу курсов</Link>
     </section></main>} />
   </Routes></AuthProvider>

@@ -51,7 +51,7 @@ export function LessonAttempts({ contentId, request, onSelect }: {
   </div>
   if (result.data.length === 0) return <p>Попыток пока нет.</p>
 
-  return <ol className="lesson-attempts" role="list">{result.data.map(attempt =>
+  return <ol className="plain-list lesson-attempts" role="list">{result.data.map(attempt =>
     <li key={attempt.id}>
       <button type="button" onClick={event => onSelect(attempt, event.currentTarget)}>
         <span className="lesson-attempt-info">

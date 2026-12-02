@@ -1,8 +1,13 @@
-from sqlalchemy import select
+from collections.abc import Sequence
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from course.database.models import Enrollment, Course
-from course.schemas.schemas import EnrollmentProgressData, CurrentUser
+from course.schemas.schemas import EnrollmentProgressData
+
+ENROLLMENTS_PER_PAGE = 10
 
 
 class EnrollmentRepository:
@@ -12,6 +17,22 @@ class EnrollmentRepository:
     def create_enrollment(self, enrollment: Enrollment) -> Enrollment:
         self.db.add(enrollment)
         return enrollment
+
+    async def get_total_enrollments(self, user_id: int) -> int:
+        stmt = select(func.count(Enrollment.id)).where(Enrollment.user_id == user_id)
+        return await self.db.scalar(stmt)
+
+    async def get_user_enrollments(self, user_id: int, page: int) -> Sequence[Enrollment]:
+        stmt = (
+            select(Enrollment)
+            .options(joinedload(Enrollment.course, innerjoin=True))
+            .where(Enrollment.user_id == user_id)
+            .order_by(Enrollment.id)
+            .offset((page - 1) * ENROLLMENTS_PER_PAGE)
+            .limit(ENROLLMENTS_PER_PAGE)
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
 
     async def is_user_enrolled(self, course_id: int, user_id: int) -> bool:
         stmt = select(

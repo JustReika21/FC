@@ -40,7 +40,7 @@ function LessonRow({ lesson, courseId, status }: { lesson: LessonPreview; course
 }
 
 function LessonRows({ lessons, courseId, completed }: ListProps & { completed?: number | null }) {
-  return <ol className="lessons" role="list">{[...lessons].sort((a, b) => a.position - b.position).map(lesson =>
+  return <ol className="plain-list lessons" role="list">{[...lessons].sort((a, b) => a.position - b.position).map(lesson =>
     <LessonRow key={lesson.id} lesson={lesson} courseId={courseId} status={statusFor(lesson.position, completed)} />
   )}</ol>
 }

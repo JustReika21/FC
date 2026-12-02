@@ -37,7 +37,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
 
   return <main className="container account-page">
     <Link className="glass-button back" to="/">← К каталогу</Link>
-    <section className="glass-panel form-panel" aria-labelledby="account-title">
+    <section className="glass-card form-panel" aria-labelledby="account-title">
       <h1 id="account-title">{title}</h1>
       {!register && state?.registeredEmail && <p className="form-message" role="status">Аккаунт создан. Войдите, чтобы продолжить.</p>}
       <form onSubmit={submit}>
