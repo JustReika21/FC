@@ -32,11 +32,13 @@ class LessonRepository:
         )
         return await self.db.scalar(stmt)
 
-    async def update_lesson(self, lesson_id: int, data: LessonUpdateRequest) -> Lesson:
+    async def update_lesson(
+        self, lesson_id: int, course_id: int, data: LessonUpdateRequest
+    ) -> Lesson | None:
         values = data.model_dump(exclude_unset=True)
         stmt = (
             update(Lesson)
-            .where(Lesson.id == lesson_id)
+            .where(Lesson.id == lesson_id, Lesson.course_id == course_id)
             .values(**values)
             .returning(Lesson)
         )

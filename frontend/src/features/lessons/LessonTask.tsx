@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
 import { LessonAttempts, LessonSubmissionLog, type Submission, type SubmissionPreview } from './LessonAttempts'
+import { submissionsPath } from './submissionsPath'
 import { useLessonDraft } from './useLessonDraft'
 import { useLessonRun } from './useLessonRun'
 
 type TestCase = { id: number; position: number; input: string; output: string }
 
 type LessonTaskProps = {
+  courseId: string
   lessonId: number
   contentId: number
   request: SessionRequest
@@ -17,9 +19,9 @@ type LessonTaskProps = {
   starterCode: string | null
 }
 
-function TestCasePreview({ lessonId, contentId, request }: Pick<LessonTaskProps, 'lessonId' | 'contentId' | 'request'>) {
+function TestCasePreview({ courseId, lessonId, contentId, request }: Pick<LessonTaskProps, 'courseId' | 'lessonId' | 'contentId' | 'request'>) {
   const { result, retry } = useResource<{ test_cases: TestCase[] }>(
-    `/lessons/${lessonId}/contents/${contentId}/test_cases/preview`, request,
+    `/courses/${courseId}/lessons/${lessonId}/contents/${contentId}/test_cases/preview`, request,
   )
 
   return <section className="lesson-test-cases">
@@ -42,7 +44,7 @@ function TestCasePreview({ lessonId, contentId, request }: Pick<LessonTaskProps,
   </section>
 }
 
-export function LessonTask({ lessonId, contentId, request, language, content, starterCode }: LessonTaskProps) {
+export function LessonTask({ courseId, lessonId, contentId, request, language, content, starterCode }: LessonTaskProps) {
   const { session } = useAuth()
   const userId = session.status === 'authenticated' ? session.userId : null
   const initialCode = starterCode ?? ''
@@ -58,9 +60,9 @@ export function LessonTask({ lessonId, contentId, request, language, content, st
   const [selected, setSelected] = useState<{ attempt: SubmissionPreview; showCode: boolean } | null>(null)
   const selectedId = selected?.attempt.id ?? null
   const { result: submission, retry: retrySubmission } = useResource<Submission>(
-    selectedId === null ? null : `/submissions/${selectedId}`, request,
+    selectedId === null ? null : `${submissionsPath(courseId, lessonId, contentId)}/${selectedId}`, request,
   )
-  const { state: runState, pending, run, retryCheck, attemptsRevision } = useLessonRun(lessonId, contentId, request, open)
+  const { state: runState, pending, run, retryCheck, attemptsRevision } = useLessonRun(courseId, lessonId, contentId, request, open)
   const id = useId()
   const titleId = `${id}-title`
   const editorId = `${id}-editor`
@@ -177,10 +179,10 @@ export function LessonTask({ lessonId, contentId, request, language, content, st
           </div>}
           <div className="lesson-workspace-details" id={conditionsId} tabIndex={0} hidden={showAttempts}>
             <p className="lesson-workspace-description">{description || 'Условие пока не добавлено.'}</p>
-            {open && <TestCasePreview lessonId={lessonId} contentId={contentId} request={request} />}
+            {open && <TestCasePreview courseId={courseId} lessonId={lessonId} contentId={contentId} request={request} />}
           </div>
           <div className="lesson-workspace-details" id={attemptsId} tabIndex={0} hidden={!showAttempts || selected !== null}>
-            {open && showAttempts && <LessonAttempts key={attemptsRevision} contentId={contentId} request={request} onSelect={(attempt, button) => {
+            {open && showAttempts && <LessonAttempts key={attemptsRevision} courseId={courseId} lessonId={lessonId} contentId={contentId} request={request} onSelect={(attempt, button) => {
               attemptButton.current = button
               setSelected({ attempt, showCode: true })
             }} />}

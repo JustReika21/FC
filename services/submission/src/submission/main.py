@@ -32,5 +32,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
-app.include_router(submission_router, prefix='/api/v1/submissions', tags=['submissions'])
+app.include_router(
+    submission_router,
+    prefix='/api/v1/courses/{course_id}/lessons/{lesson_id}/contents/{content_id}/submissions',
+    tags=['submissions']
+)
 register_submission_exception_handlers(app)

@@ -34,23 +34,29 @@ class SubmissionService:
 
     async def submission_previews(
             self,
+            course_id: int,
+            lesson_id: int,
             lesson_content_id: int,
             user: CurrentUser,
     ) -> list[SubmissionPreview]:
+        await self.lesson_client.has_access_to_lesson(course_id, lesson_id, lesson_content_id, user.id)
         previews = await self.repo.submission_previews(lesson_content_id, user.id)
         return [SubmissionPreview.model_validate(preview) for preview in previews]
 
     async def create_submission(
             self,
+            course_id: int,
+            lesson_id: int,
+            lesson_content_id: int,
             data: SubmissionCreateRequest,
             user: CurrentUser,
     ) -> SubmissionRead:
-        await self.lesson_client.has_access_to_lesson(data.lesson_id, data.lesson_content_id, user.id)
-        last_attempt = await self.repo.get_last_attempt(data.lesson_content_id, user.id)
+        await self.lesson_client.has_access_to_lesson(course_id, lesson_id, lesson_content_id, user.id)
+        last_attempt = await self.repo.get_last_attempt(lesson_content_id, user.id)
 
         raw_submission = Submission(
-            lesson_id=data.lesson_id,
-            lesson_content_id=data.lesson_content_id,
+            lesson_id=lesson_id,
+            lesson_content_id=lesson_content_id,
             user_id=user.id,
             code=data.code,
             attempt=last_attempt + 1,

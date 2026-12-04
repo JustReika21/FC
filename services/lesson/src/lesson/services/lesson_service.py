@@ -1,9 +1,8 @@
 from sqlalchemy.exc import IntegrityError
 
-from lesson.clients.course_client import CourseClient
 from lesson.database.models import Lesson, UserLessonComplete
 from lesson.exc.exceptions import LessonCreationError, LessonNotFound, \
-    PermissionDenied, LessonCompletionError
+    LessonCompletionError
 from lesson.rabbitmq.producer import LessonProducer
 from lesson.repositories.lesson_repository import LessonRepository
 from lesson.services.lesson_access_service import LessonAccessService
@@ -26,16 +25,17 @@ class LessonService:
 
     async def create_lesson(
             self,
+            course_id: int,
             data: LessonCreateRequest,
             user: CurrentUser
     ) -> LessonCreateResponse:
-        await self.access_service.is_course_owner_by_course_id(data.course_id, user)
-        max_position = await self.repo.get_max_lesson_position(data.course_id)
+        await self.access_service.is_course_owner_by_course_id(course_id, user)
+        max_position = await self.repo.get_max_lesson_position(course_id)
 
         next_position = max_position + 1 if data.position > max_position else data.position
 
         raw_lesson = Lesson(
-            course_id=data.course_id,
+            course_id=course_id,
             title=data.title,
             position=next_position,
         )
@@ -46,7 +46,7 @@ class LessonService:
 
         await self.producer.publish(
             'lesson.created',
-            message={'course_id': data.course_id},
+            message={'course_id': course_id},
         )
 
         return validated_lesson
@@ -70,7 +70,7 @@ class LessonService:
         if not lesson:
             raise LessonNotFound('Урок не найден')
 
-        await self.access_service.ensure_can_access_lesson(lesson_id, user.id)
+        await self.access_service.ensure_can_access_lesson(lesson_id, course_id, user.id)
 
         validated_lesson = LessonFullView.model_validate(lesson)
         return validated_lesson
@@ -78,11 +78,14 @@ class LessonService:
     async def update_lesson(
             self,
             lesson_id: int,
+            course_id: int,
             data: LessonUpdateRequest,
             user: CurrentUser
     ) -> LessonUpdateResponse:
-        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
-        updated_lesson = await self.repo.update_lesson(lesson_id, data)
+        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
+        updated_lesson = await self.repo.update_lesson(lesson_id, course_id, data)
+        if updated_lesson is None:
+            raise LessonNotFound('Урок не найден')
         saved_lesson = await self._save_lesson(updated_lesson)
         validated_lesson = LessonUpdateResponse.model_validate(saved_lesson)
         return validated_lesson
@@ -93,7 +96,7 @@ class LessonService:
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self.access_service.is_course_owner_by_course_id(course_id, user)
+        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
 
         deleted_lesson_id = await self.repo.delete_lesson(lesson_id, course_id)
 
@@ -113,7 +116,7 @@ class LessonService:
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self.access_service.ensure_can_access_lesson(lesson_id, user.id)
+        await self.access_service.ensure_can_access_lesson(lesson_id, course_id, user.id)
 
         completed_lesson = UserLessonComplete(
             lesson_id=lesson_id,

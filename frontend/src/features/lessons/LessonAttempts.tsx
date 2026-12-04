@@ -1,5 +1,6 @@
 import type { SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
+import { submissionsPath } from './submissionsPath'
 
 const statusLabels = {
   running: 'Проверяется',
@@ -37,12 +38,16 @@ function AttemptStatus({ status }: { status: string }) {
   return <span className="lesson-attempt-status" data-status={status}>{label}</span>
 }
 
-export function LessonAttempts({ contentId, request, onSelect }: {
+export function LessonAttempts({ courseId, lessonId, contentId, request, onSelect }: {
+  courseId: string
+  lessonId: number
   contentId: number
   request: SessionRequest
   onSelect: (attempt: SubmissionPreview, button: HTMLButtonElement) => void
 }) {
-  const { result, retry } = useResource<SubmissionPreview[]>(`/submissions/preview?lesson_content_id=${contentId}`, request)
+  const { result, retry } = useResource<SubmissionPreview[]>(
+    `${submissionsPath(courseId, lessonId, contentId)}/preview`, request,
+  )
 
   if (result.status === 'loading') return <p role="status">Загружаем попытки…</p>
   if (result.status === 'error') return <div className="lesson-feedback">

@@ -1,17 +1,18 @@
 import { Link, useParams } from 'react-router-dom'
+import { ApiError } from '../../shared/api/client'
 import { useAuth } from '../auth/AuthProvider'
+import type { Course } from './Courses'
 import { useResource } from './useResource'
 
 export function EditCoursePage() {
   const { courseId = '' } = useParams()
   const { session, restore } = useAuth()
   const validCourseId = /^\d+$/.test(courseId)
-  const ownerPath = validCourseId && session.status === 'authenticated'
-    ? `/courses/${courseId}/is_owner?user_id=${session.userId}`
-    : null
-  const { result, retry } = useResource<boolean>(ownerPath)
+  const coursePath = validCourseId && session.status === 'authenticated' ? `/courses/${courseId}` : null
+  const { result, retry } = useResource<Course>(coursePath)
+  const courseNotFound = result.status === 'error' && result.error instanceof ApiError && result.error.status === 404
 
-  if (!validCourseId) return <main className="container"><section className="missing">
+  if (!validCourseId || courseNotFound) return <main className="container"><section className="missing">
     <h1>Курс не найден</h1>
     <Link className="glass-button back" to="/">← К каталогу</Link>
   </section></main>
@@ -32,7 +33,7 @@ export function EditCoursePage() {
           <p role="alert">Не удалось проверить право на редактирование.</p>
           <button onClick={retry}>Повторить проверку</button>
         </div>}
-        {result.status === 'success' && (result.data === true
+        {result.status === 'success' && (result.data.author_id === session.userId
           ? <p>Редактор курса пока в разработке.</p>
           : <p>Редактировать курс может только его автор.</p>)}
       </>}

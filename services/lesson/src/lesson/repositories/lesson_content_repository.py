@@ -1,7 +1,7 @@
 from sqlalchemy import delete, select, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lesson.database.models import Lesson, LessonContent
+from lesson.database.models import LessonContent
 from lesson.schemas.schemas import LessonContentUpdateRequest
 
 
@@ -23,12 +23,13 @@ class LessonContentRepository:
     async def update_lesson_content(
             self,
             content_id: int,
-            data: LessonContentUpdateRequest
-    ) -> LessonContent:
+            lesson_id: int,
+            data: LessonContentUpdateRequest,
+    ) -> LessonContent | None:
         values = data.model_dump(exclude_unset=True)
         stmt = (
             update(LessonContent)
-            .where(LessonContent.id == content_id)
+            .where(LessonContent.id == content_id, LessonContent.lesson_id == lesson_id)
             .values(**values)
             .returning(LessonContent)
         )

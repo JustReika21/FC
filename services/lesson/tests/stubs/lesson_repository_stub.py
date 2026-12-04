@@ -17,10 +17,16 @@ class LessonRepositoryStub:
         lesson.id = 1
         return lesson
 
-    async def is_lesson_exist(self, lesson_id: int) -> bool:
+    async def get_max_lesson_position(self, course_id: int) -> int:
+        return 0
+
+    async def get_course_id(self, lesson_id: int) -> int | None:
+        return 1 if lesson_id == 1 else None
+
+    async def get_lesson_data(self, lesson_id: int) -> Lesson | None:
         if lesson_id == 1:
-            return True
-        return False
+            return Lesson(id=1, course_id=1, title='test', position=1)
+        return None
 
     async def get_full_lesson(self, lesson_id: int, course_id: int) -> Lesson | None:
         if lesson_id == 1 and course_id == 1:

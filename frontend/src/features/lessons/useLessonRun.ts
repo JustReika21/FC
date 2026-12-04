@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { errorMessage, post } from '../../shared/api/client'
 import type { SessionRequest } from '../auth/AuthProvider'
 import type { Submission } from './LessonAttempts'
+import { submissionsPath } from './submissionsPath'
 
 type RunState =
   | { status: 'idle' }
@@ -11,7 +12,8 @@ type RunState =
   | { status: 'check-error'; submission: Submission; message: string }
   | { status: 'complete'; submission: Submission }
 
-export function useLessonRun(lessonId: number, contentId: number, request: SessionRequest, open: boolean) {
+export function useLessonRun(courseId: string, lessonId: number, contentId: number, request: SessionRequest, open: boolean) {
+  const path = submissionsPath(courseId, lessonId, contentId)
   const [state, setState] = useState<RunState>({ status: 'idle' })
   const [attemptsRevision, setAttemptsRevision] = useState(0)
   const sending = useRef<AbortController | null>(null)
@@ -26,7 +28,7 @@ export function useLessonRun(lessonId: number, contentId: number, request: Sessi
     const { submission } = state
     const timer = window.setTimeout(async () => {
       try {
-        const current = await request<Submission>(`/submissions/${submission.id}`, { signal: controller.signal })
+        const current = await request<Submission>(`${path}/${submission.id}`, { signal: controller.signal })
         if (controller.signal.aborted) return
 
         if (current.status === 'running') setState({ status: 'checking', submission: current })
@@ -43,7 +45,7 @@ export function useLessonRun(lessonId: number, contentId: number, request: Sessi
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [open, request, state])
+  }, [open, path, request, state])
 
   async function run(code: string) {
     if (pending || sending.current || !code.trim()) return
@@ -52,10 +54,10 @@ export function useLessonRun(lessonId: number, contentId: number, request: Sessi
     sending.current = controller
     setState({ status: 'sending' })
     try {
-      const submission = await request<Submission>('/submissions/', {
-        ...post({ lesson_id: lessonId, lesson_content_id: contentId, code, language: 'python' }),
-        signal: controller.signal,
-      })
+      const submission = await request<Submission>(
+        path,
+        { ...post({ code, language: 'python' }), signal: controller.signal },
+      )
       if (controller.signal.aborted) return
 
       setState({ status: submission.status === 'running' ? 'checking' : 'complete', submission })

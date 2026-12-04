@@ -18,11 +18,10 @@ class TestLessonService:
             self, lesson_service, test_default_user
     ):
         data = LessonCreateRequest(
-            course_id=1,
             title='test',
             position=1
         )
-        lesson = await lesson_service.create_lesson(data, test_default_user)
+        lesson = await lesson_service.create_lesson(self.EXIST_COURSE_ID, data, test_default_user)
 
         assert lesson.id == 1
 
@@ -31,11 +30,10 @@ class TestLessonService:
             self, lesson_service, test_admin_user
     ):
         data = LessonCreateRequest(
-            course_id=1,
             title='test',
             position=1
         )
-        lesson = await lesson_service.create_lesson(data, test_admin_user)
+        lesson = await lesson_service.create_lesson(self.EXIST_COURSE_ID, data, test_admin_user)
 
         assert lesson.id == 1
 
@@ -44,12 +42,11 @@ class TestLessonService:
             self, lesson_service, test_second_user
     ):
         data = LessonCreateRequest(
-            course_id=1,
             title='test',
             position=1
         )
         with pytest.raises(PermissionDenied):
-            await lesson_service.create_lesson(data, test_second_user)
+            await lesson_service.create_lesson(self.EXIST_COURSE_ID, data, test_second_user)
 
     @pytest.mark.asyncio
     async def test_get_full_lesson_valid(self, lesson_service, test_default_user):
@@ -88,7 +85,7 @@ class TestLessonService:
 
     @pytest.mark.asyncio
     async def test_delete_lesson_in_not_existing_course(self, lesson_service, test_default_user):
-        with pytest.raises(PermissionDenied):
+        with pytest.raises(LessonNotFound):
             await lesson_service.delete_lesson(
                 self.EXIST_LESSON_ID, self.NOT_EXISTING_COURSE_ID, test_default_user
             )

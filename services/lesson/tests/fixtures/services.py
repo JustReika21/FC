@@ -23,7 +23,6 @@ async def lesson_service(
     access_service = LessonAccessService(repository, test_get_course_client_stub)
     return LessonService(
         repository,
-        test_get_course_client_stub,
         producer_mock,
         access_service,
     )
@@ -35,7 +34,8 @@ async def lesson_content_service(
         test_get_course_client_stub,
 ) -> LessonContentService:
     repository = LessonContentRepositoryStub(db_mock)
-    return LessonContentService(repository, test_get_course_client_stub)
+    access_service = LessonAccessService(LessonRepositoryStub(db_mock), test_get_course_client_stub)
+    return LessonContentService(repository, test_get_course_client_stub, access_service)
 
 
 @pytest_asyncio.fixture

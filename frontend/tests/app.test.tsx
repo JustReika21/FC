@@ -1,8 +1,11 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../src/app/App'
 import defaultCover from '../src/features/courses/assets/default.jpg'
+import { LessonAttempts } from '../src/features/lessons/LessonAttempts'
+import { useLessonRun } from '../src/features/lessons/useLessonRun'
+import { request } from '../src/shared/api/client'
 
 type Handler = (path: string, options: RequestInit) => Response | Promise<Response> | undefined
 const json = (value: unknown, status = 200) => Response.json(value, { status })
@@ -23,6 +26,74 @@ function setup(path: string, handler: Handler) {
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it('загружает попытки по пути курса, урока и блока', async () => {
+  const fetcher = vi.fn().mockResolvedValue(json([]))
+  vi.stubGlobal('fetch', fetcher)
+  render(<LessonAttempts courseId="5" lessonId={10} contentId={7} request={request} onSelect={vi.fn()} />)
+
+  expect(await screen.findByText('Попыток пока нет.')).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+    '/api/v1/courses/5/lessons/10/contents/7/submissions/preview', expect.anything(),
+  )
+})
+
+it('отправляет решение и проверяет результат по вложенным путям', async () => {
+  vi.useFakeTimers()
+  try {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({ id: 21, status: 'running' }, 201))
+      .mockResolvedValueOnce(json({ id: 21, status: 'accepted' }))
+    vi.stubGlobal('fetch', fetcher)
+    const { result } = renderHook(() => useLessonRun('5', 10, 7, request, true))
+
+    await act(() => result.current.run('print(1)'))
+    expect(fetcher).toHaveBeenNthCalledWith(1, '/api/v1/courses/5/lessons/10/contents/7/submissions', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ code: 'print(1)', language: 'python' }),
+    }))
+
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(fetcher).toHaveBeenNthCalledWith(2, '/api/v1/courses/5/lessons/10/contents/7/submissions/21', expect.anything())
+    expect(result.current.state.status).toBe('complete')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('открывает сохранённую попытку по пути курса, урока и блока', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  Object.defineProperty(HTMLDialogElement.prototype, 'show', {
+    configurable: true,
+    value(this: HTMLDialogElement) { this.open = true },
+  })
+
+  try {
+    const attempt = { id: 21, attempt: 1, status: 'accepted', created_at: '2026-01-01T12:00:00Z' }
+    setup('/courses/5/lessons/10', path => {
+      if (path === '/courses/5/lessons/10') return json({
+        ...lessons[1],
+        contents: [{ id: 7, type: 'python', position: 1, content: 'Выведите число 1.' }],
+      })
+      if (path === '/courses/5/lessons/10/contents/7/test_cases/preview') return json({ test_cases: [] })
+      if (path === '/courses/5/lessons/10/contents/7/submissions/preview') return json([attempt])
+      if (path === '/courses/5/lessons/10/contents/7/submissions/21') return json({
+        ...attempt, code: 'print(1)', total_passed: 1, failed_test_position: null,
+        execution_time_ms: null, memory_bytes: null, error_message: null, wrong_answer_details: null,
+      })
+      return courseSession(path)
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Открыть задание — Python' }))
+    const task = within(screen.getByRole('dialog'))
+    fireEvent.click(task.getByRole('button', { name: 'Попытки' }))
+    fireEvent.click(await task.findByRole('button', { name: /Попытка №1/ }))
+    expect(await task.findByText('print(1)')).toBeTruthy()
+  } finally {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'show')
+  }
+})
 
 it('показывает обложки из каталога и подставляет стандартную при ошибке', async () => {
   const cover = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII='
@@ -101,22 +172,19 @@ function courseSession(path: string) {
   if (path === '/courses/5/lessons') return json(lessons)
 }
 
-it('показывает автору ссылку на редактор и проверяет владельца после перехода', async () => {
+it('показывает автору ссылку на редактор и проверяет автора по данным курса после перехода', async () => {
   const fetcher = setup('/courses/5', path => {
     if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
     if (path === '/courses/5/lessons') return json([])
-    if (path === '/courses/5/is_owner?user_id=1') return json(true)
     return courseSession(path)
   })
 
   const edit = await screen.findByRole('link', { name: 'Редактировать' })
   expect(edit.getAttribute('href')).toBe('/courses/5/edit/')
-  expect(fetcher.mock.calls.some(([url]) => url.includes('/is_owner'))).toBe(false)
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/v1/courses/5')).toHaveLength(1)
   fireEvent.click(edit)
   expect(await screen.findByText('Редактор курса пока в разработке.')).toBeTruthy()
-  expect(fetcher).toHaveBeenCalledWith('/api/v1/courses/5/is_owner?user_id=1', expect.objectContaining({
-    signal: expect.any(AbortSignal),
-  }))
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/v1/courses/5')).toHaveLength(2)
 })
 
 it.each([false, true])('скрывает ссылку на редактор от зрителя с активной сессией %s', async authenticated => {
@@ -134,7 +202,7 @@ it.each([false, true])('скрывает ссылку на редактор от
 it('при прямом переходе в редактор повторяет проверку после сбоя и показывает отказ', async () => {
   let attempts = 0
   setup('/courses/5/edit/', path => {
-    if (path === '/courses/5/is_owner?user_id=1') return ++attempts === 1 ? json({}, 503) : json(false)
+    if (path === '/courses/5') return ++attempts === 1 ? json({}, 503) : json({ id: 5, title: 'Оптика', author_id: 2 })
     return courseSession(path)
   })
 
@@ -144,10 +212,15 @@ it('при прямом переходе в редактор повторяет 
   expect(screen.queryByText('Редактор курса пока в разработке.')).toBeNull()
 })
 
+it('показывает, что курс не найден, при прямом переходе в редактор', async () => {
+  setup('/courses/5/edit/', path => path === '/courses/5' ? json({}, 404) : courseSession(path))
+  expect(await screen.findByRole('heading', { name: 'Курс не найден' })).toBeTruthy()
+})
+
 it('предлагает гостю войти при прямом переходе в редактор', async () => {
   const fetcher = setup('/courses/5/edit/', () => undefined)
   expect(await screen.findByText('Войдите', { selector: 'main a' })).toHaveProperty('pathname', '/login')
-  expect(fetcher.mock.calls.some(([url]) => url.includes('/is_owner'))).toBe(false)
+  expect(fetcher.mock.calls.some(([url]) => url === '/api/v1/courses/5')).toBe(false)
 })
 
 it('показывает форму из навигации и открывает созданный курс после исправления ошибки', async () => {
@@ -190,7 +263,7 @@ it('предлагает войти гостю, который открыл ст
 it('открывает пройденный и следующий урок по их ID и блокирует последующие', async () => {
   const fetcher = setup('/courses/5', path => {
     if (path === '/enrollments/5/total_completed_lessons') return json(1)
-    if (path === '/lessons/20?course_id=5') return json({ ...lessons[2], contents: [] })
+    if (path === '/courses/5/lessons/20') return json({ ...lessons[2], contents: [] })
     return courseSession(path)
   })
   const first = await screen.findByRole('link', { name: /Свет/ })
@@ -205,7 +278,7 @@ it('открывает пройденный и следующий урок по 
   expect(await screen.findByRole('heading', { name: 'Отражение' })).toBeTruthy()
   expect(screen.getByText('Урок 2')).toBeTruthy()
   expect(screen.getByRole('link', { name: '← К курсу' }).getAttribute('href')).toBe('/courses/5')
-  for (const url of ['/enrollments/5/total_completed_lessons', '/lessons/20?course_id=5']) {
+  for (const url of ['/enrollments/5/total_completed_lessons', '/courses/5/lessons/20']) {
     expect(fetcher).toHaveBeenCalledWith('/api/v1' + url, expect.objectContaining({ headers: new Headers({ Authorization: 'Bearer course-token' }) }))
   }
 })
@@ -235,13 +308,13 @@ it('оставляет уроки без ссылок при сбое счётч
 })
 
 it('проверяет доступ при прямом переходе к закрытому уроку', async () => {
-  setup('/courses/5/lessons/30', path => path === '/lessons/30?course_id=5' ? json({}, 403) : courseSession(path))
+  setup('/courses/5/lessons/30', path => path === '/courses/5/lessons/30' ? json({}, 403) : courseSession(path))
   expect(await screen.findByRole('heading', { name: 'Урок недоступен' })).toBeTruthy()
 })
 
 it('показывает материалы по порядку, отмечает урок пройденным и открывает следующий', async () => {
   const fetcher = setup('/courses/5/lessons/10', path => {
-    if (path === '/lessons/10?course_id=5') return json({
+    if (path === '/courses/5/lessons/10') return json({
       ...lessons[1],
       contents: [
         { id: 7, type: 'python', position: 2, content: 'Выведите число 1.', default_code: 'print(1)' },
@@ -249,8 +322,8 @@ it('показывает материалы по порядку, отмечае�
       ],
     })
     if (path === '/enrollments/5/total_completed_lessons') return json(0)
-    if (path === '/lessons/10/completed?course_id=5') return json(null, 201)
-    if (path === '/lessons/20?course_id=5') return json({ ...lessons[2], contents: [] })
+    if (path === '/courses/5/lessons/10/completed') return json(null, 201)
+    if (path === '/courses/5/lessons/20') return json({ ...lessons[2], contents: [] })
     return courseSession(path)
   })
   const console = await screen.findByRole('figure')
@@ -266,7 +339,7 @@ it('показывает материалы по порядку, отмечае�
   expect(screen.queryByRole('link', { name: '← Назад' })).toBeNull()
   fireEvent.click(next)
   expect(await screen.findByRole('heading', { name: 'Отражение' })).toBeTruthy()
-  expect(fetcher).toHaveBeenCalledWith('/api/v1/lessons/10/completed?course_id=5', expect.objectContaining({
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/courses/5/lessons/10/completed', expect.objectContaining({
     method: 'POST',
     headers: new Headers({ Authorization: 'Bearer course-token' }),
   }))
@@ -274,7 +347,7 @@ it('показывает материалы по порядку, отмечае�
 
 it('форматирует Markdown только в текстовых блоках урока', async () => {
   setup('/courses/5/lessons/10', path => {
-    if (path === '/lessons/10?course_id=5') return json({
+    if (path === '/courses/5/lessons/10') return json({
       ...lessons[1],
       contents: [
         {
@@ -328,8 +401,8 @@ it('форматирует Markdown только в текстовых блок�
 
 it('возвращается к ближайшему предыдущему уроку без отметки о прохождении', async () => {
   const fetcher = setup('/courses/5/lessons/30', path => {
-    if (path === '/lessons/30?course_id=5') return json({ ...lessons[0], contents: [] })
-    if (path === '/lessons/20?course_id=5') return json({ ...lessons[2], contents: [] })
+    if (path === '/courses/5/lessons/30') return json({ ...lessons[0], contents: [] })
+    if (path === '/courses/5/lessons/20') return json({ ...lessons[2], contents: [] })
     return courseSession(path)
   })
   const previous = await screen.findByRole('link', { name: '← Назад' })
@@ -342,9 +415,9 @@ it('возвращается к ближайшему предыдущему ур
 it('остаётся на уроке при сбое, а после сохранения последнего урока возвращает к курсу', async () => {
   let saves = 0
   setup('/courses/5/lessons/30', path => {
-    if (path === '/lessons/30?course_id=5') return json({ ...lessons[0], contents: [] })
+    if (path === '/courses/5/lessons/30') return json({ ...lessons[0], contents: [] })
     if (path === '/enrollments/5/total_completed_lessons') return json(saves === 2 ? 3 : 2)
-    if (path === '/lessons/30/completed?course_id=5') return ++saves === 1 ? json({}, 503) : json(null, 201)
+    if (path === '/courses/5/lessons/30/completed') return ++saves === 1 ? json({}, 503) : json(null, 201)
     return courseSession(path)
   })
   const finish = await screen.findByRole('button', { name: 'Завершить урок' })

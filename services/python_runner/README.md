@@ -83,8 +83,9 @@ RUN_MICROSANDBOX_TESTS=1 uv run --locked pytest tests/integration
 
 Перед публичным запуском повтори интеграционные тесты на Linux/KVM и
 выполни проверку всего стека. Создай тестовое задание с известным stdin
-и stdout. Отправь два решения через `POST /api/v1/submissions/` от
-зачисленного пользователя, одно правильное и одно с неверным ответом.
+и stdout. Отправь два решения от зачисленного пользователя через
+`POST /api/v1/courses/{course_id}/lessons/{lesson_id}/contents/{content_id}/submissions`,
+одно правильное и одно с неверным ответом.
 В тестовой БД submission по полученным ID проверь, что обработчик событий
 сменил `running` на `accepted` и `wrong_answer`. После запуска проверь
 журнал runner на ошибки очистки microVM. При такой ошибке runner перестаёт

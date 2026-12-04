@@ -11,10 +11,8 @@ class LessonContentRepositoryStub:
         content.id = 1
         return content
 
-    async def get_course_id_by_lesson_id(self, lesson_id: int) -> int | None:
-        if lesson_id == 1:
-            return 1
-        return None
+    async def get_max_lesson_content_position(self, lesson_id: int) -> int:
+        return 0
 
     async def delete_lesson_content(
             self,

@@ -10,11 +10,6 @@ course_router = APIRouter()
 
 
 @course_router.get('/{course_id}/lessons', response_model=List[LessonPreview])
-@course_router.get(
-    '/{course_id}',
-    status_code=status.HTTP_200_OK,
-    response_model=List[LessonPreview]
-)
 async def get_lessons(
         course_id: int,
         service: CourseService = Depends(get_course_service),

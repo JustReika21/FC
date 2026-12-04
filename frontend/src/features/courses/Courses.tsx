@@ -7,7 +7,7 @@ import defaultCover from './assets/default.jpg'
 
 type CourseSummary = { id: number; title: string; description: string | null }
 type CoursePreview = CourseSummary & { cover?: string }
-type Course = CourseSummary & { author_id: number; total_lessons: number }
+export type Course = CourseSummary & { author_id: number; total_lessons: number }
 type Catalog = { courses: CoursePreview[]; page: number; pages: number; total: number }
 
 function Retry({ message, retry }: { message: string; retry: () => void }) {

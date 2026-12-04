@@ -35,37 +35,37 @@
 
 		@lesson_get {
 			method GET
-			path_regexp ^/api/v1/(courses/[0-9]+/lessons|lessons/[0-9]+(/contents/[0-9]+/test_cases(/preview)?)?)$
+			path_regexp ^/api/v1/courses/[0-9]+/lessons(/[0-9]+(/contents/[0-9]+/test_cases(/preview)?)?)?$
 		}
 		reverse_proxy @lesson_get lesson:8000
 
 		@lesson_post {
 			method POST
-			path_regexp ^/api/v1/lessons(/[0-9]+/(completed|contents(/[0-9]+/test_cases)?))?$
+			path_regexp ^/api/v1/courses/[0-9]+/lessons(/[0-9]+/(completed|contents(/[0-9]+/test_cases)?))?$
 		}
 		reverse_proxy @lesson_post lesson:8000
 
 		@lesson_delete {
 			method DELETE
-			path_regexp ^/api/v1/lessons/[0-9]+(/contents/[0-9]+(/test_cases/[0-9]+)?)?$
+			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+(/contents/[0-9]+(/test_cases/[0-9]+)?)?$
 		}
 		reverse_proxy @lesson_delete lesson:8000
 
 		@lesson_patch {
 			method PATCH
-			path_regexp ^/api/v1/lessons/[0-9]+/contents/[0-9]+/test_cases/[0-9]+$
+			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+/contents/[0-9]+/test_cases/[0-9]+$
 		}
 		reverse_proxy @lesson_patch lesson:8000
 
 		@submission_get {
 			method GET
-			path_regexp ^/api/v1/submissions/([0-9]+|preview)$
+			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+/contents/[0-9]+/submissions/(preview|[0-9]+)$
 		}
 		reverse_proxy @submission_get submission:8000
 
 		@submission_post {
 			method POST
-			path_regexp ^/api/v1/submissions/$
+			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+/contents/[0-9]+/submissions$
 		}
 		reverse_proxy @submission_post submission:8000
 

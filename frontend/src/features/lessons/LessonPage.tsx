@@ -40,9 +40,9 @@ function LessonProse({ text }: { text: string }) {
   </div>
 }
 
-function LessonBlock({ block, lessonId, request }: { block: LessonContent; lessonId: number; request: SessionRequest }) {
+function LessonBlock({ block, courseId, lessonId, request }: { block: LessonContent; courseId: string; lessonId: number; request: SessionRequest }) {
   if (block.type === 'text') return <LessonProse text={block.content} />
-  return <LessonTask lessonId={lessonId} contentId={block.id} request={request} language={block.type === 'python' ? 'Python' : 'Java'}
+  return <LessonTask courseId={courseId} lessonId={lessonId} contentId={block.id} request={request} language={block.type === 'python' ? 'Python' : 'Java'}
     content={block.content} starterCode={block.default_code} />
 }
 
@@ -77,7 +77,7 @@ function LessonNavigation({ courseId, lesson, request }: { courseId: string; les
     try {
       if (!isCompleted(await request<number>(countPath, options))) {
         try {
-          await request(`/lessons/${lesson.id}/completed?course_id=${courseId}`, { ...post(), ...options })
+          await request(`${coursePath}/lessons/${lesson.id}/completed`, { ...post(), ...options })
         } catch (cause) {
           // При повторной отметке сервер возвращает 400. Сверяем прогресс перед переходом.
           if (!(cause instanceof ApiError && cause.status === 400)) throw cause
@@ -107,7 +107,7 @@ function LessonNavigation({ courseId, lesson, request }: { courseId: string; les
 }
 
 function LessonView({ courseId, lessonId, request }: { courseId: string; lessonId: string; request: SessionRequest }) {
-  const { result, retry } = useResource<Lesson>(`/lessons/${lessonId}?course_id=${courseId}`, request)
+  const { result, retry } = useResource<Lesson>(`/courses/${courseId}/lessons/${lessonId}`, request)
   if (result.status === 'loading') return <p className="loading" role="status">Загружаем урок…</p>
   if (result.status === 'error') {
     if (result.error instanceof ApiError) {
@@ -122,7 +122,7 @@ function LessonView({ courseId, lessonId, request }: { courseId: string; lessonI
     <header className="glass-card lesson-header"><p className="lesson-number">Урок {lesson.position}</p><h1>{lesson.title}</h1></header>
     <div className="lesson-body">
       {blocks.length > 0
-        ? blocks.map(block => <LessonBlock key={block.id} block={block} lessonId={lesson.id} request={request} />)
+        ? blocks.map(block => <LessonBlock key={block.id} block={block} courseId={courseId} lessonId={lesson.id} request={request} />)
         : <p className="lesson-empty">В этом уроке пока нет материалов.</p>}
     </div>
     <footer className="lesson-footer"><LessonNavigation courseId={courseId} lesson={lesson} request={request} /></footer>

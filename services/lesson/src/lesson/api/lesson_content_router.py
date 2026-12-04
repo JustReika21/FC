@@ -17,11 +17,12 @@ lesson_content_router = APIRouter()
 )
 async def create_lesson_content(
         lesson_id: int,
+        course_id: int,
         data: LessonContentCreateRequest,
         service: LessonContentService = Depends(get_lesson_content_service),
         user: CurrentUser = Depends(get_current_user),
 ):
-    return await service.create_lesson_content(lesson_id, data, user)
+    return await service.create_lesson_content(lesson_id, course_id, data, user)
 
 
 @lesson_content_router.patch(
@@ -31,12 +32,13 @@ async def create_lesson_content(
 )
 async def update_lesson_content(
         lesson_id: int,
+        course_id: int,
         content_id: int,
         data: LessonContentUpdateRequest,
         service: LessonContentService = Depends(get_lesson_content_service),
         user: CurrentUser = Depends(get_current_user),
 ):
-    return await service.update_lesson_content(lesson_id, content_id, data, user)
+    return await service.update_lesson_content(lesson_id, course_id, content_id, data, user)
 
 
 @lesson_content_router.delete(
@@ -46,11 +48,12 @@ async def update_lesson_content(
 )
 async def delete_lesson_content(
         lesson_id: int,
+        course_id: int,
         content_id: int,
         service: LessonContentService = Depends(get_lesson_content_service),
         user: CurrentUser = Depends(get_current_user),
 ):
-    return await service.delete_lesson_content(lesson_id, content_id, user)
+    return await service.delete_lesson_content(lesson_id, course_id, content_id, user)
 
 
 @lesson_content_router.get(
@@ -61,7 +64,8 @@ async def delete_lesson_content(
 async def user_has_access_to_lesson_content(
         content_id: int,
         lesson_id: int,
+        course_id: int,
         user_id: int,
         service: LessonContentService = Depends(get_lesson_content_service),
 ):
-    return await service.user_has_access_to_lesson_content(lesson_id, content_id, user_id)
+    return await service.user_has_access_to_lesson_content(lesson_id, course_id, content_id, user_id)

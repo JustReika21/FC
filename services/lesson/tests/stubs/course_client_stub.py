@@ -13,7 +13,7 @@ class CourseClientStub:
             return True
         return False
 
-    async def raise_if_has_no_access_to_course(self, course_id: int, user: CurrentUser) -> None:
+    async def raise_if_not_course_owner(self, course_id: int, user: CurrentUser) -> None:
         if user.role == 'admin' or (user.id == 1 and course_id == 1):
             return
         raise PermissionDenied()

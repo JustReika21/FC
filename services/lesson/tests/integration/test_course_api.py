@@ -15,7 +15,7 @@ class TestCourseAPI:
     ])
     async def test_get_lessons_valid(self, client: AsyncClient, create_lessons, total, expected):
         await create_lessons(total)
-        response = await client.get(f'{self.API_PATH}/{self.EXIST_COURSE_ID}')
+        response = await client.get(f'{self.API_PATH}/{self.EXIST_COURSE_ID}/lessons')
 
         assert response.status_code == 200
 
@@ -24,7 +24,7 @@ class TestCourseAPI:
 
     @pytest.mark.asyncio
     async def test_get_lessons_in_not_existing_course_id(self, client: AsyncClient):
-        response = await client.get(f'{self.API_PATH}/{self.NOT_EXISTING_COURSE_ID}')
+        response = await client.get(f'{self.API_PATH}/{self.NOT_EXISTING_COURSE_ID}/lessons')
         assert response.status_code == 200
         assert response.json() == []
 

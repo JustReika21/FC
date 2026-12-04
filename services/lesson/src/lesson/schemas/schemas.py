@@ -10,7 +10,6 @@ class LessonBase(BaseModel):
 
 
 class LessonCreateRequest(LessonBase):
-    course_id: int
     title: TITLE
     position: Annotated[int, Field(ge=0, le=1000, default=1)]
 

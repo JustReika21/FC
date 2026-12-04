@@ -1,6 +1,5 @@
 from sqlalchemy.exc import IntegrityError
 
-from lesson.clients.course_client import CourseClient
 from lesson.services.lesson_access_service import LessonAccessService
 from lesson.exc.exceptions import (
     LessonContentNotFound,
@@ -33,11 +32,12 @@ class LessonTestCaseService:
     async def create_lesson_test_cases(
         self,
         lesson_id: int,
+        course_id: int,
         lesson_content_id: int,
         data: LessonTestCaseSetWrite,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
+        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
         try:
             cases = await self.repo.create_lesson_test_cases(
                 lesson_id,
@@ -55,12 +55,13 @@ class LessonTestCaseService:
     async def update_lesson_test_case(
         self,
         lesson_id: int,
+        course_id: int,
         lesson_content_id: int,
         case_id: int,
         data: LessonTestCaseWrite,
         user: CurrentUser,
     ) -> LessonTestCaseRead:
-        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
+        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
         try:
             case = await self.repo.update_lesson_test_case(
                 lesson_id,
@@ -80,10 +81,11 @@ class LessonTestCaseService:
     async def get_all_lesson_test_cases(
         self,
         lesson_id: int,
+        course_id: int,
         lesson_content_id: int,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.ensure_can_access_lesson(lesson_id, user.id)
+        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user.id)
         cases = await self.repo.list_cases_for_content(lesson_content_id)
         if not cases:
             raise LessonTestCasesNotFound('Тест-кейсы не найдены')
@@ -92,21 +94,23 @@ class LessonTestCaseService:
     async def get_preview_lesson_test_cases(
         self,
         lesson_id: int,
+        course_id: int,
         lesson_content_id: int,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.ensure_can_access_lesson(lesson_id, user.id)
+        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user.id)
         cases = await self.repo.list_preview_cases_for_content(lesson_content_id)
         return self._response(cases)
 
     async def delete_lesson_test_case(
         self,
         lesson_id: int,
+        course_id: int,
         lesson_content_id: int,
         case_id: int,
         user: CurrentUser,
     ) -> None:
-        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
+        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
         try:
             cases = await self.repo.delete_lesson_test_case(
                 lesson_id,
@@ -121,9 +125,11 @@ class LessonTestCaseService:
             raise LessonTestCasesConflict('Не удалось удалить тест-кейс')
 
     async def get_lesson_test_cases_for_runner(
-            self,
-            lesson_content_id: int,
+        self,
+        lesson_id: int,
+        lesson_content_id: int,
     ) -> LessonTestCaseSet:
+        await self.access_service.ensure_content_in_lesson(lesson_id, lesson_content_id)
         cases = await self.repo.list_cases_for_content(lesson_content_id)
         if not cases:
             raise LessonTestCasesNotFound('Тест-кейсы не найдены')

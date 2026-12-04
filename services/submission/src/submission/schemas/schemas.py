@@ -10,8 +10,6 @@ class SubmissionBase(BaseModel):
 
 
 class SubmissionCreateRequest(SubmissionBase):
-    lesson_id: int
-    lesson_content_id: int
     code: str = Field(min_length=1)
     language: str = Field(min_length=1)
 

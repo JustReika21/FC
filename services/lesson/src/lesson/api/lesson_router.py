@@ -1,7 +1,7 @@
 from fastapi import APIRouter, status, Depends
 
 from lesson.schemas.schemas import LessonCreateResponse, LessonCreateRequest, \
-    LessonFullView, CurrentUser, LessonPreview, LessonUpdateResponse, \
+    LessonFullView, CurrentUser, LessonUpdateResponse, \
     LessonUpdateRequest
 from lesson.services.lesson_service import LessonService
 from lesson.dependencies import get_lesson_service, get_current_user
@@ -15,11 +15,12 @@ lesson_router = APIRouter()
     response_model=LessonCreateResponse,
 )
 async def create_lesson(
+        course_id: int,
         data: LessonCreateRequest,
         service: LessonService = Depends(get_lesson_service),
         user: CurrentUser = Depends(get_current_user),
 ):
-    return await service.create_lesson(data, user)
+    return await service.create_lesson(course_id, data, user)
 
 
 @lesson_router.get(
@@ -43,11 +44,12 @@ async def get_full_lesson(
 )
 async def update_lesson(
         lesson_id: int,
+        course_id: int,
         data: LessonUpdateRequest,
         service: LessonService = Depends(get_lesson_service),
         user: CurrentUser = Depends(get_current_user),
 ):
-    return await service.update_lesson(lesson_id, data, user)
+    return await service.update_lesson(lesson_id, course_id, data, user)
 
 
 @lesson_router.delete(

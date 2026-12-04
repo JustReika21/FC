@@ -27,10 +27,11 @@ class LessonContentService:
     async def create_lesson_content(
             self,
             lesson_id: int,
+            course_id: int,
             data: LessonContentCreateRequest,
             user: CurrentUser
     ) -> LessonContentCreateResponse:
-        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
+        await self.access_service.is_course_owner_by_course_id(course_id, user)
 
         max_position = await self.repo.get_max_lesson_content_position(lesson_id)
         next_position = max_position + 1 if data.position > max_position else data.position
@@ -60,12 +61,15 @@ class LessonContentService:
     async def update_lesson_content(
             self,
             lesson_id: int,
+            course_id: int,
             content_id: int,
             data: LessonContentUpdateRequest,
             user: CurrentUser
     ) -> LessonContentUpdateResponse:
-        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
-        updated_lesson_content = await self.repo.update_lesson_content(content_id, data)
+        await self.access_service.is_course_owner_by_course_id(course_id, user)
+        updated_lesson_content = await self.repo.update_lesson_content(content_id, lesson_id, data)
+        if updated_lesson_content is None:
+            raise LessonContentNotFound('Контент урока не найден')
         saved_lesson_content = await self._save_lesson_content(updated_lesson_content)
         validated_content = LessonContentUpdateResponse.model_validate(saved_lesson_content)
         return validated_content
@@ -73,10 +77,11 @@ class LessonContentService:
     async def delete_lesson_content(
             self,
             lesson_id: int,
+            course_id: int,
             content_id: int,
             user: CurrentUser
     ) -> None:
-        await self.access_service.is_course_owner_by_lesson_id(lesson_id, user)
+        await self.access_service.is_course_owner_by_course_id(course_id, user)
 
         deleted_lesson_content_id = await self.repo.delete_lesson_content(
             content_id, lesson_id
@@ -90,8 +95,9 @@ class LessonContentService:
     async def user_has_access_to_lesson_content(
             self,
             lesson_id: int,
+            course_id: int,
             lesson_content_id: int,
             user_id: int,
     ) -> bool:
-        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, lesson_content_id, user_id)
+        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user_id)
         return True
