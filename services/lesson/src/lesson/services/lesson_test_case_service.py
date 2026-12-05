@@ -37,7 +37,7 @@ class LessonTestCaseService:
         data: LessonTestCaseSetWrite,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
+        await self.access_service.ensure_can_manage_lesson(lesson_id, course_id, user)
         try:
             cases = await self.repo.create_lesson_test_cases(
                 lesson_id,
@@ -61,7 +61,7 @@ class LessonTestCaseService:
         data: LessonTestCaseWrite,
         user: CurrentUser,
     ) -> LessonTestCaseRead:
-        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
+        await self.access_service.ensure_can_manage_lesson(lesson_id, course_id, user)
         try:
             case = await self.repo.update_lesson_test_case(
                 lesson_id,
@@ -85,7 +85,7 @@ class LessonTestCaseService:
         lesson_content_id: int,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user.id)
+        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user)
         cases = await self.repo.list_cases_for_content(lesson_content_id)
         if not cases:
             raise LessonTestCasesNotFound('Тест-кейсы не найдены')
@@ -98,7 +98,7 @@ class LessonTestCaseService:
         lesson_content_id: int,
         user: CurrentUser,
     ) -> LessonTestCaseSet:
-        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user.id)
+        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user)
         cases = await self.repo.list_preview_cases_for_content(lesson_content_id)
         return self._response(cases)
 
@@ -110,7 +110,7 @@ class LessonTestCaseService:
         case_id: int,
         user: CurrentUser,
     ) -> None:
-        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
+        await self.access_service.ensure_can_manage_lesson(lesson_id, course_id, user)
         try:
             cases = await self.repo.delete_lesson_test_case(
                 lesson_id,

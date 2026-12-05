@@ -82,6 +82,44 @@
   .course-intro-heading { flex-direction: column; }
   .course-edit-link { order: -1; align-self: flex-end; }
 }
+.course-edit-text {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: .25rem;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  white-space: inherit;
+}
+.course-edit-text::before { content: none; }
+.course-edit-text:is(:hover, :focus-visible) { color: #a3440b; }
+.course-edit-hint {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + .4rem);
+  padding: .3rem .6rem;
+  border-radius: .4rem;
+  background: var(--chestnut);
+  box-shadow: var(--panel-shadow);
+  color: var(--page-background);
+  font-size: .8125rem;
+  font-weight: 560;
+  letter-spacing: normal;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+.course-edit-text:enabled:is(:hover, :focus-visible) .course-edit-hint { visibility: visible; }
+.course-copy-editor .course-writing-field { margin-block: .75rem; }
+.course-copy-editor [role="alert"] { margin-top: 0; color: var(--error); }
+.course-edit-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.course-add-lesson { margin-top: .875rem; }
+.course-add-icon { font-size: 1.25rem; line-height: 1; }
+.lesson-composer { display: grid; gap: 1.25rem; max-width: 38rem; }
+.lesson-composer .course-form-actions { grid-area: auto; }
 
 /* Создание курса */
 .create-course-page {

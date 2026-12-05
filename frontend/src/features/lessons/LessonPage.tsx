@@ -1,47 +1,16 @@
-import { Children, useEffect, useRef, useState } from 'react'
-import Markdown, { type Components } from 'react-markdown'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, post } from '../../shared/api/client'
-import { addSoftHyphens } from '../../shared/text/addSoftHyphens'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
 import type { LessonPreview } from './CourseLessons'
+import { LessonMarkdown, type Lesson, type LessonContent } from './LessonMarkdown'
 import { LessonTask } from './LessonTask'
 
-type LessonContent = {
-  id: number
-  position: number
-  type: 'text' | 'python' | 'java'
-  content: string
-  default_code: string | null
-}
-type Lesson = LessonPreview & { contents: LessonContent[] }
-
-const proseComponents: Components = {
-  p: ({ children }) => <p>
-    {Children.map(children, child => typeof child === 'string' ? addSoftHyphens(child) : child)}
-  </p>,
-}
-
-function LessonProse({ text }: { text: string }) {
-  if (!text.trim()) return null
-
-  const components: Components = {
-    ...proseComponents,
-    strong: ({ node, children }) => {
-      const start = node?.position?.start.offset
-      const Tag = start !== undefined && text.startsWith('__', start) ? 'em' : 'strong'
-      return <Tag>{children}</Tag>
-    },
-  }
-
-  return <div className="glass-card lesson-prose">
-    <Markdown components={components} skipHtml disallowedElements={['img']}>{text}</Markdown>
-  </div>
-}
-
 function LessonBlock({ block, courseId, lessonId, request }: { block: LessonContent; courseId: string; lessonId: number; request: SessionRequest }) {
-  if (block.type === 'text') return <LessonProse text={block.content} />
+  if (block.type === 'text') return block.content.trim()
+    ? <div className="glass-card lesson-prose"><LessonMarkdown text={block.content} /></div>
+    : null
   return <LessonTask courseId={courseId} lessonId={lessonId} contentId={block.id} request={request} language={block.type === 'python' ? 'Python' : 'Java'}
     content={block.content} starterCode={block.default_code} />
 }

@@ -5,8 +5,8 @@ import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
 
 export type LessonPreview = { id: number; title: string; position: number }
-type ListProps = { courseId: string; lessons: LessonPreview[] }
-type LessonStatus = 'completed' | 'available' | 'locked' | 'pending'
+type ListProps = { courseId: string; lessons: LessonPreview[]; editable?: boolean }
+type LessonStatus = 'completed' | 'available' | 'locked' | 'pending' | 'edit'
 
 function statusFor(position: number, completed: number | null | undefined): LessonStatus {
   if (completed === undefined) return 'pending'
@@ -16,8 +16,11 @@ function statusFor(position: number, completed: number | null | undefined): Less
 }
 
 function LessonRow({ lesson, courseId, status }: { lesson: LessonPreview; courseId: string; status: LessonStatus }) {
-  const open = status === 'available' || status === 'completed'
-  const labels = { completed: 'Пройден', available: 'Доступен', locked: 'Закрыт', pending: '' }
+  const editing = status === 'edit'
+  const open = editing || status === 'available' || status === 'completed'
+  const className = `lesson-row lesson-${editing ? 'available' : status}`
+  const path = `/courses/${courseId}/lessons/${lesson.id}`
+  const labels = { completed: 'Пройден', available: 'Доступен', locked: 'Закрыт', pending: '', edit: 'Изменить' }
   const content = <>
     <span className="lesson-name">
       <span className="lesson-number">Урок {lesson.position}</span>
@@ -34,14 +37,15 @@ function LessonRow({ lesson, courseId, status }: { lesson: LessonPreview; course
     </span>
   </>
   return <li>{open
-    ? <Link className={`lesson-row lesson-${status}`} to={`/courses/${courseId}/lessons/${lesson.id}`}>{content}</Link>
-    : <div className={`lesson-row lesson-${status}`}>{content}</div>}
+    ? <Link className={className} to={editing ? `${path}/edit` : path}>{content}</Link>
+    : <div className={className}>{content}</div>}
   </li>
 }
 
-function LessonRows({ lessons, courseId, completed }: ListProps & { completed?: number | null }) {
+function LessonRows({ lessons, courseId, completed, editable }: ListProps & { completed?: number | null }) {
   return <ol className="plain-list lessons" role="list">{[...lessons].sort((a, b) => a.position - b.position).map(lesson =>
-    <LessonRow key={lesson.id} lesson={lesson} courseId={courseId} status={statusFor(lesson.position, completed)} />
+    <LessonRow key={lesson.id} lesson={lesson} courseId={courseId}
+      status={editable ? 'edit' : statusFor(lesson.position, completed)} />
   )}</ol>
 }
 
@@ -72,6 +76,7 @@ function EnrolledLessons({ get, ...props }: ListProps & { get: SessionRequest })
 
 export function CourseLessons(props: ListProps) {
   const { session } = useAuth()
+  if (props.editable) return <LessonRows {...props} />
   if (session.status === 'authenticated') return <EnrolledLessons {...props} get={session.request} />
   return <>
     {session.status === 'guest' && <p><Link to="/login">Войдите</Link>, чтобы получить доступ к своим урокам.</p>}

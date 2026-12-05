@@ -183,7 +183,9 @@ it('показывает автору ссылку на редактор и пр
   expect(edit.getAttribute('href')).toBe('/courses/5/edit/')
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/v1/courses/5')).toHaveLength(1)
   fireEvent.click(edit)
-  expect(await screen.findByText('Редактор курса пока в разработке.')).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Оптика' })).toBeTruthy()
+  const firstLesson = await screen.findByRole('link', { name: /Добавить урок.*0\/1000/ })
+  expect(within(firstLesson).getByText('Урок 1')).toBeTruthy()
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/v1/courses/5')).toHaveLength(2)
 })
 
@@ -209,7 +211,7 @@ it('при прямом переходе в редактор повторяет 
   expect(await screen.findByText('Не удалось проверить право на редактирование.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Повторить проверку' }))
   expect(await screen.findByText('Редактировать курс может только его автор.')).toBeTruthy()
-  expect(screen.queryByText('Редактор курса пока в разработке.')).toBeNull()
+  expect(screen.queryByRole('link', { name: /Добавить урок/ })).toBeNull()
 })
 
 it('показывает, что курс не найден, при прямом переходе в редактор', async () => {
@@ -221,6 +223,153 @@ it('предлагает гостю войти при прямом перехо�
   const fetcher = setup('/courses/5/edit/', () => undefined)
   expect(await screen.findByText('Войдите', { selector: 'main a' })).toHaveProperty('pathname', '/login')
   expect(fetcher.mock.calls.some(([url]) => url === '/api/v1/courses/5')).toBe(false)
+})
+
+it('открывает поля курса по одному нажатию, показывает счётчики и сохраняет изменения', async () => {
+  let course = { id: 5, title: 'Оптика', description: 'Обзор', author_id: 1, total_lessons: 0 }
+  const updates: unknown[] = []
+  setup('/courses/5/edit/', (path, options) => {
+    if (path === '/courses/5') {
+      if (options.method === 'PATCH') {
+        expect(new Headers(options.headers).get('Authorization')).toBe('Bearer course-token')
+        const changes = JSON.parse(String(options.body))
+        updates.push(changes)
+        if (updates.length === 1) return json({ detail: 'Не удалось сохранить курс.' }, 503)
+        course = { ...course, ...changes }
+      }
+      return json(course)
+    }
+    if (path === '/courses/5/lessons') return json([])
+    return courseSession(path)
+  })
+
+  const editor = await screen.findByRole('form', { name: 'Редактирование курса' })
+  expect(within(editor).queryByRole('button', { name: 'Сохранить' })).toBeNull()
+  fireEvent.click(within(editor).getByRole('button', { name: 'Оптика' }))
+  const title = within(editor).getByRole('textbox', { name: 'Название курса' })
+  expect(document.activeElement).toBe(title)
+  expect(within(editor).getByText('6/64')).toBeTruthy()
+  fireEvent.click(within(editor).getByRole('button', { name: 'Обзор' }))
+  expect(within(editor).getByText('5/4096')).toBeTruthy()
+  fireEvent.change(title, { target: { value: 'Свет' } })
+  const description = within(editor).getByRole('textbox', { name: 'Описание' })
+  expect(document.activeElement).toBe(description)
+  fireEvent.change(description, { target: { value: '  О свете  ' } })
+  fireEvent.click(within(editor).getByRole('button', { name: 'Сохранить' }))
+  expect(await within(editor).findByRole('alert')).toHaveProperty('textContent', 'Не удалось сохранить курс.')
+  expect(description).toHaveProperty('value', '  О свете  ')
+  fireEvent.click(within(editor).getByRole('button', { name: 'Сохранить' }))
+  fireEvent.click(await within(editor).findByRole('button', { name: 'О свете' }))
+  fireEvent.change(within(editor).getByRole('textbox', { name: 'Описание' }), { target: { value: 'Новый обзор' } })
+  fireEvent.click(within(editor).getByRole('button', { name: 'Сохранить' }))
+  expect(await within(editor).findByRole('button', { name: 'Новый обзор' })).toBeTruthy()
+  expect(updates).toEqual([
+    { title: 'Свет', description: 'О свете' },
+    { title: 'Свет', description: 'О свете' },
+    { description: 'Новый обзор' },
+  ])
+})
+
+it('добавляет урок из редактора по маршруту курса и обновляет список', async () => {
+  let currentLessons = lessons
+  const fetcher = setup('/courses/5/edit/', (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === '/courses/5/lessons') {
+      if (options.method === 'POST') {
+        currentLessons = [...currentLessons, { id: 40, position: 4, title: 'Дифракция' }]
+        return json({ id: 40 }, 201)
+      }
+      return json(currentLessons)
+    }
+    return courseSession(path)
+  })
+
+  const listSection = await screen.findByRole('region', { name: 'Уроки курса' })
+  const add = await within(listSection).findByRole('link', { name: /Добавить урок.*3\/1000/ })
+  expect(within(add).getByText('Урок 4')).toBeTruthy()
+  expect(add.getAttribute('href')).toBe('/courses/5/lessons/new')
+  const rows = within(listSection).getAllByRole('listitem')
+  expect(rows.map(item => item.textContent?.match(/Урок \d/)?.[0])).toEqual(['Урок 1', 'Урок 2', 'Урок 3'])
+  expect(rows.map(item => item.firstElementChild?.className)).toEqual(Array(3).fill('lesson-row lesson-available'))
+  fireEvent.click(add)
+  const title = await screen.findByRole('textbox', { name: 'Название урока' })
+  const create = screen.getByRole('button', { name: 'Создать урок' })
+  fireEvent.change(title, { target: { value: '  Дифракция  ' } })
+  expect(screen.getByText('9/64')).toBeTruthy()
+  fireEvent.click(create)
+
+  expect(await screen.findByText('Дифракция')).toBeTruthy()
+  const next = screen.getByRole('link', { name: /Добавить урок.*4\/1000/ })
+  expect(within(next).getByText('Урок 5')).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/courses/5/lessons', expect.objectContaining({
+    method: 'POST',
+    headers: new Headers({ Authorization: 'Bearer course-token', 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ title: 'Дифракция', position: 1000 }),
+  }))
+})
+
+it('открывает редактор из строки урока, показывает материалы по позиции и сохраняет название', async () => {
+  const fetcher = setup('/courses/5/edit/', (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === '/courses/5/lessons/30' && options.method === 'PATCH') return json({ title: 'Тонкие линзы' })
+    if (path === '/courses/5/lessons/30') return json({
+      ...lessons[0],
+      contents: [
+        { id: 5, type: 'python', position: 2, content: 'Рассчитайте расстояние.', default_code: 'distance = 0' },
+        { id: 4, type: 'text', position: 1, content: '**Краткая теория**', default_code: null },
+        { id: 6, type: 'java', position: 3, content: 'Выведите результат.', default_code: null },
+      ],
+    })
+    return courseSession(path)
+  })
+
+  const edit = await screen.findByRole('link', { name: /Линзы.*Изменить/ })
+  expect(edit.getAttribute('href')).toBe('/courses/5/lessons/30/edit')
+  expect(screen.queryByText('Закрыт')).toBeNull()
+  expect(edit.querySelector('.lesson-lock')).toBeNull()
+  fireEvent.click(edit)
+
+  const heading = await screen.findByRole('button', { name: 'Линзы' })
+  const theory = screen.getByText('Краткая теория')
+  const task = screen.getByText('Рассчитайте расстояние.')
+  expect(theory.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByText('distance = 0')).toBeTruthy()
+  expect(screen.getByText('Выведите результат.')).toBeTruthy()
+  expect(fetcher.mock.calls.some(([url]) => url.includes('/enrollments/'))).toBe(false)
+
+  fireEvent.click(heading)
+  const title = screen.getByRole('textbox', { name: 'Название урока' })
+  expect(document.activeElement).toBe(title)
+  expect(screen.getByText('5/64')).toBeTruthy()
+  fireEvent.change(title, { target: { value: ' Тонкие линзы ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+  expect(await screen.findByRole('button', { name: 'Тонкие линзы' })).toBeTruthy()
+  expect(screen.getByText('Краткая теория')).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/courses/5/lessons/30', expect.objectContaining({
+    method: 'PATCH',
+    headers: new Headers({ Authorization: 'Bearer course-token', 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ title: 'Тонкие линзы' }),
+  }))
+})
+
+it('проверяет владельца курса при прямом открытии редактора урока', async () => {
+  const fetcher = setup('/courses/5/lessons/30/edit', path => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 2 })
+    return courseSession(path)
+  })
+  expect(await screen.findByRole('heading', { name: 'Редактирование урока недоступно' })).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: 'Название урока' })).toBeNull()
+  expect(fetcher.mock.calls.some(([url]) => url.includes('/lessons/30'))).toBe(false)
+})
+
+it('проверяет автора и при прямом переходе к созданию урока', async () => {
+  setup('/courses/5/lessons/new', path => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 2 })
+    return courseSession(path)
+  })
+
+  expect(await screen.findByText('Добавлять уроки может только автор курса.')).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: 'Название урока' })).toBeNull()
 })
 
 it('показывает форму из навигации и открывает созданный курс после исправления ошибки', async () => {

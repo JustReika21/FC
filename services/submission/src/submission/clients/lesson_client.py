@@ -25,11 +25,11 @@ class LessonClient:
         )
 
     async def has_access_to_lesson(
-        self, course_id: int, lesson_id: int, lesson_content_id: int, user_id: int
+        self, course_id: int, lesson_id: int, lesson_content_id: int, authorization: str
     ) -> bool:
         response = await self._request(
             'get',
             f'{self.BASE_URL}/{course_id}/lessons/{lesson_id}/contents/{lesson_content_id}/has_access_to_content',
-            params={'user_id': user_id}
+            headers={'Authorization': authorization},
         )
         return response.json()

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from submission.dependencies import get_submission_service, get_current_user
 from submission.schemas.schemas import CurrentUser, SubmissionCreateRequest, SubmissionPreview, SubmissionRead
@@ -12,10 +12,13 @@ async def submission_previews(
     course_id: int,
     lesson_id: int,
     content_id: int,
+    request: Request,
     service: SubmissionService = Depends(get_submission_service),
     user: CurrentUser = Depends(get_current_user),
 ) -> list[SubmissionPreview]:
-    return await service.submission_previews(course_id, lesson_id, content_id, user)
+    return await service.submission_previews(
+        course_id, lesson_id, content_id, user, request.headers['Authorization'],
+    )
 
 
 @submission_router.get('/{submission_id}', response_model=SubmissionRead)
@@ -37,7 +40,10 @@ async def create_submission(
     lesson_id: int,
     content_id: int,
     submission: SubmissionCreateRequest,
+    request: Request,
     service: SubmissionService = Depends(get_submission_service),
     user: CurrentUser = Depends(get_current_user),
 ) -> SubmissionRead:
-    return await service.create_submission(course_id, lesson_id, content_id, submission, user)
+    return await service.create_submission(
+        course_id, lesson_id, content_id, submission, user, request.headers['Authorization'],
+    )

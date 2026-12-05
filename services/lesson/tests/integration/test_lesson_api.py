@@ -95,6 +95,42 @@ class TestLessonAPI:
         assert response.status_code == 404
 
     @pytest.mark.asyncio
+    async def test_owner_can_edit_lesson_without_completing_previous_lessons(
+            self, client: AsyncClient, create_lessons, create_lesson_content,
+    ):
+        lesson = (await create_lessons(2))[-1]
+        content = await create_lesson_content(lesson)
+        path = f'{self.lessons_path(lesson.course_id)}/{lesson.id}'
+
+        response = await client.get(path)
+        assert response.status_code == 200
+        assert response.json()['contents'][0]['id'] == content.id
+        assert (await client.post(f'{path}/completed')).status_code == 403
+
+        title = {'title': 'Новое название'}
+        response = await client.patch(path, json=title)
+        assert response.status_code == 200
+        assert response.json() == title
+        assert (await client.get(path)).json()['title'] == title['title']
+
+    @pytest.mark.asyncio
+    async def test_admin_can_read_lesson_but_cannot_complete_without_enrollment(
+            self, admin_client: AsyncClient, create_lesson, producer_mock,
+    ):
+        path = f'{self.lessons_path(create_lesson.course_id)}/{create_lesson.id}'
+        assert (await admin_client.get(path)).status_code == 200
+        assert (await admin_client.post(f'{path}/completed')).status_code == 403
+        producer_mock.publish.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_non_owner_cannot_read_or_update_lesson_for_edit(
+            self, second_client: AsyncClient, create_lesson,
+    ):
+        path = f'{self.lessons_path(create_lesson.course_id)}/{create_lesson.id}'
+        assert (await second_client.get(path)).status_code == 403
+        assert (await second_client.patch(path, json={'title': 'Новое название'})).status_code == 403
+
+    @pytest.mark.asyncio
     async def test_patch_lesson_rejects_another_course(self, admin_client, create_lesson):
         lesson = create_lesson
         data = {'title': 'Новое название'}

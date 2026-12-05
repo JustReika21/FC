@@ -5,9 +5,7 @@ import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { CourseCoverField, type CourseCoverSelection } from './CourseCoverField'
 import { CourseFieldHelp } from './CourseFieldHelp'
 import { makeCoverFile } from './courseCover'
-
-const titleLimit = 64
-const descriptionLimit = 4096
+import { courseTitleLimit as titleLimit, courseDescriptionLimit as descriptionLimit } from './courseLimits'
 
 function CreateCourseForm({ request }: { request: SessionRequest }) {
   const navigate = useNavigate()

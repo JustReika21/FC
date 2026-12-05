@@ -75,7 +75,7 @@ async def create_lessons(test_get_session: AsyncSession):
         lessons = [
             Lesson(
                 title=f'lesson {i}',
-                course_id=1,
+                course_id=course_id,
                 position=i + 1,
             )
             for i in range(count)

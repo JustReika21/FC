@@ -1,7 +1,8 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../shared/api/client'
 import { useAuth } from '../auth/AuthProvider'
-import { CourseLessons, type LessonPreview } from '../lessons/CourseLessons'
+import type { LessonPreview } from '../lessons/CourseLessons'
+import { CourseLessonSection } from './CourseLessonSection'
 import { useResource } from './useResource'
 import defaultCover from './assets/default.jpg'
 
@@ -87,14 +88,7 @@ function CourseView({ id }: { id: string }) {
         </div>
         {course.result.data.description && <p>{course.result.data.description}</p>}
       </header>
-      <section className="glass-card lesson-section" aria-labelledby="lesson-heading">
-        <h2 id="lesson-heading">Уроки курса</h2>
-        {lessons.result.status === 'loading' && <p className="loading" role="status">Загружаем уроки…</p>}
-        {lessons.result.status === 'error' && <Retry message="Не удалось загрузить уроки." retry={lessons.retry} />}
-        {lessons.result.status === 'success' && (lessons.result.data.length
-          ? <CourseLessons courseId={id} lessons={lessons.result.data} />
-          : <p>В этом курсе пока нет уроков.</p>)}
-      </section>
+      <CourseLessonSection courseId={id} lessons={lessons} />
     </>}
   </article></main>
 }

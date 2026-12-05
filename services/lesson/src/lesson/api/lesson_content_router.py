@@ -65,7 +65,7 @@ async def user_has_access_to_lesson_content(
         content_id: int,
         lesson_id: int,
         course_id: int,
-        user_id: int,
+        user: CurrentUser = Depends(get_current_user),
         service: LessonContentService = Depends(get_lesson_content_service),
 ):
-    return await service.user_has_access_to_lesson_content(lesson_id, course_id, content_id, user_id)
+    return await service.user_has_access_to_lesson_content(lesson_id, course_id, content_id, user)

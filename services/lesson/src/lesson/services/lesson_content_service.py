@@ -31,7 +31,7 @@ class LessonContentService:
             data: LessonContentCreateRequest,
             user: CurrentUser
     ) -> LessonContentCreateResponse:
-        await self.access_service.is_course_owner_by_course_id(course_id, user)
+        await self.access_service.ensure_can_manage_lesson(lesson_id, course_id, user)
 
         max_position = await self.repo.get_max_lesson_content_position(lesson_id)
         next_position = max_position + 1 if data.position > max_position else data.position
@@ -66,7 +66,7 @@ class LessonContentService:
             data: LessonContentUpdateRequest,
             user: CurrentUser
     ) -> LessonContentUpdateResponse:
-        await self.access_service.is_course_owner_by_course_id(course_id, user)
+        await self.access_service.ensure_can_manage_lesson(lesson_id, course_id, user)
         updated_lesson_content = await self.repo.update_lesson_content(content_id, lesson_id, data)
         if updated_lesson_content is None:
             raise LessonContentNotFound('Контент урока не найден')
@@ -81,7 +81,7 @@ class LessonContentService:
             content_id: int,
             user: CurrentUser
     ) -> None:
-        await self.access_service.is_course_owner_by_course_id(course_id, user)
+        await self.access_service.ensure_can_manage_lesson(lesson_id, course_id, user)
 
         deleted_lesson_content_id = await self.repo.delete_lesson_content(
             content_id, lesson_id
@@ -97,7 +97,9 @@ class LessonContentService:
             lesson_id: int,
             course_id: int,
             lesson_content_id: int,
-            user_id: int,
+            user: CurrentUser,
     ) -> bool:
-        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user_id)
+        await self.access_service.ensure_can_access_to_lesson_content(
+            lesson_id, course_id, lesson_content_id, user,
+        )
         return True

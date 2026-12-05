@@ -154,5 +154,6 @@ class LessonTestCaseRepository:
 
         await self.db.delete(selected)
         await self.db.flush()
-        await self._write_contiguous_positions(remaining)
+        if remaining:
+            await self._write_contiguous_positions(remaining)
         return await self.list_cases_for_content(lesson_content_id)

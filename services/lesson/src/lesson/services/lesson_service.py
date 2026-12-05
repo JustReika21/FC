@@ -70,10 +70,8 @@ class LessonService:
         if not lesson:
             raise LessonNotFound('Урок не найден')
 
-        await self.access_service.ensure_can_access_lesson(lesson_id, course_id, user.id)
-
-        validated_lesson = LessonFullView.model_validate(lesson)
-        return validated_lesson
+        await self.access_service.ensure_can_access_lesson(lesson_id, course_id, user)
+        return LessonFullView.model_validate(lesson)
 
     async def update_lesson(
             self,
@@ -82,7 +80,7 @@ class LessonService:
             data: LessonUpdateRequest,
             user: CurrentUser
     ) -> LessonUpdateResponse:
-        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
+        await self.access_service.ensure_can_manage_lesson(lesson_id, course_id, user)
         updated_lesson = await self.repo.update_lesson(lesson_id, course_id, data)
         if updated_lesson is None:
             raise LessonNotFound('Урок не найден')
@@ -96,7 +94,7 @@ class LessonService:
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self.access_service.is_course_owner_by_course_id(lesson_id, course_id, user)
+        await self.access_service.ensure_can_manage_lesson(lesson_id, course_id, user)
 
         deleted_lesson_id = await self.repo.delete_lesson(lesson_id, course_id)
 
@@ -116,7 +114,7 @@ class LessonService:
             course_id: int,
             user: CurrentUser
     ) -> None:
-        await self.access_service.ensure_can_access_lesson(lesson_id, course_id, user.id)
+        await self.access_service.ensure_can_complete_lesson(lesson_id, course_id, user)
 
         completed_lesson = UserLessonComplete(
             lesson_id=lesson_id,
