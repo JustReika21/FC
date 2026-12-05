@@ -50,8 +50,11 @@ async def test_hidden_answers_stay_outside_vm_and_first_failure_stops_judging():
     assert verdict.memory_bytes == 9_000
     assert verdict.error_message == 'Вывод не совпал с ожидаемым'
     assert backend.source == b'print(input())'
-    assert [call.args for call in backend.session.run.await_args_list] == [
-        (b'first',), (b'   hello    ',),
+    assert [call.kwargs for call in backend.session.run.await_args_list] == [
+        {'call_solve': False}, {'call_solve': False},
+    ]
+    assert [call.args[0] for call in backend.session.run.await_args_list] == [
+        b'first', b'   hello    ',
     ]
     assert backend.closed
 
@@ -90,11 +93,62 @@ async def test_print_output_matches_expected_without_final_newline():
 
 
 @pytest.mark.asyncio
+async def test_solve_receives_named_arguments_and_compares_json_return():
+    backend = FakeBackend([ProcessResult(exit_code=0, stdout=b'{"a": true, "z": [1, 2, 3]}\n')])
+    verdict = await PythonCodeRunner(backend).run('def solve(**kwargs): pass', [{
+        'position': 1,
+        'input': ' arr = [1, 2, 3, 4 , 5],\n limit = 3, label = "a,b=c", options = {"x": null}',
+        'output': '{"z":[1,2,3], "a":true}',
+    }])
+
+    assert verdict.status == 'accepted'
+    assert verdict.total_passed == 1
+    backend.session.run.assert_awaited_once_with(
+        b'{"arr":[1,2,3,4,5],"limit":3,"label":"a,b=c","options":{"x":null}}', call_solve=True,
+    )
+
+
+@pytest.mark.asyncio
+async def test_solve_reports_original_test_case_on_wrong_answer():
+    backend = FakeBackend([ProcessResult(exit_code=0, stdout=b'[1, 2]\n')])
+    verdict = await PythonCodeRunner(backend).run('def solve(arr, limit): return arr[:2]', [{
+        'position': 4, 'input': 'arr = [1, 2, 3], limit = 3', 'output': '[1,2,3]',
+    }])
+
+    assert verdict.status == 'wrong_answer'
+    assert verdict.failed_test_position == 4
+    assert verdict.wrong_answer_details.model_dump() == {
+        'input': 'arr = [1, 2, 3], limit = 3',
+        'expected_output': '[1,2,3]',
+        'actual_output': '[1, 2]\n',
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('input_text', 'output'), [
+    ('limit = 1 + 2', '3'),
+    ('limit = 1, limit = 2', '2'),
+    ('arr = [1, 2],', '[]'),
+    ('limit = NaN', '1'),
+    ('limit = 1', 'Infinity'),
+    ('limit = 1', 'text without JSON quotes'),
+])
+async def test_invalid_function_case_is_rejected_before_starting_vm(input_text, output):
+    backend = FakeBackend()
+    verdict = await PythonCodeRunner(backend).run('def solve(limit): return limit', [{
+        'position': 1, 'input': input_text, 'output': output,
+    }])
+
+    assert verdict.status == 'system_error'
+    assert backend.source is None
+
+
+@pytest.mark.asyncio
 async def test_timeout_closes_vm(monkeypatch):
     monkeypatch.setattr(settings, 'PYTHON_RUNNER_PER_TEST_TIMEOUT_SECONDS', 0.01)
     backend = FakeBackend()
 
-    async def never_finishes(_):
+    async def never_finishes(_, *, call_solve):
         await asyncio.Future()
 
     backend.session.run.side_effect = never_finishes
@@ -119,7 +173,7 @@ async def test_cancelled_job_closes_vm_and_propagates_cancellation():
     backend = FakeBackend()
     running = asyncio.Event()
 
-    async def never_finishes(_):
+    async def never_finishes(_, *, call_solve):
         running.set()
         await asyncio.Future()
 

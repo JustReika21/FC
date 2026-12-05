@@ -124,6 +124,46 @@
 }
 .lesson-content-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
+.test-case-input {
+  display: grid;
+  gap: .5rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.test-case-input legend {
+  margin-block-end: .75rem;
+  padding: 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.test-case-variable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 2fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  align-items: start;
+  gap: .375rem;
+}
+.test-case-variable > span { line-height: 2.75rem; }
+.test-case-variable .course-text-entry { display: block; padding: .5rem; }
+.test-case-variable :is(input, textarea) {
+  min-block-size: 1.625rem;
+  padding: 0;
+  font: inherit;
+  line-height: 1.5;
+}
+.test-case-variable textarea { resize: vertical; }
+.test-case-variable-action {
+  justify-self: start;
+  inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  font-size: 1.25rem;
+}
+.test-case-input > p { font-size: .875rem; }
+
 .lesson-console, .lesson-task-dialog {
   --lesson-console-ink: #fff3df;
   --lesson-console-label: #ead3b9;

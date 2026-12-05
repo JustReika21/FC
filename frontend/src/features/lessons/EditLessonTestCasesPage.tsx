@@ -4,7 +4,9 @@ import { ApiError, errorMessage, post } from '../../shared/api/client'
 import type { SessionRequest } from '../auth/AuthProvider'
 import { OwnedCoursePage } from '../courses/OwnedCoursePage'
 import { useResource } from '../courses/useResource'
-import { readTestCases, type TestCaseSet, type TestCaseWrite } from './lessonTestCases'
+import { MAX_TEST_CASE_ARGUMENTS, readTestCases, writeTestCase, type TestCaseSet, type TestCaseVariable } from './lessonTestCases'
+
+type TestCaseDraft = { variables: (TestCaseVariable & { id: number })[]; output: string }
 
 export function EditLessonTestCasesPage() {
   const { lessonId = '', contentId = '' } = useParams()
@@ -37,14 +39,15 @@ function TestCaseEditor({ initialCases, path, request }: {
   request: SessionRequest
 }) {
   const [cases, setCases] = useState(initialCases)
-  const [draft, setDraft] = useState<TestCaseWrite | null>(null)
+  const [draft, setDraft] = useState<TestCaseDraft | null>(null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
+  const nextVariableId = useRef(1)
   const inFlight = useRef<AbortController | null>(null)
   useEffect(() => () => inFlight.current?.abort(), [])
 
-  async function save(source: TestCaseWrite | File) {
+  async function save(source: TestCaseDraft | File) {
     if (inFlight.current) return
     const controller = new AbortController()
     inFlight.current = controller
@@ -52,7 +55,7 @@ function TestCaseEditor({ initialCases, path, request }: {
     setError('')
     try {
       const importing = source instanceof File
-      const testCases = importing ? await readTestCases(source) : [source]
+      const testCases = importing ? await readTestCases(source) : [writeTestCase(source.variables, source.output)]
       if (controller.signal.aborted) return
       const { test_cases } = await request<TestCaseSet>(path, { ...post({ test_cases: testCases }), signal: controller.signal })
       if (controller.signal.aborted) return
@@ -66,9 +69,17 @@ function TestCaseEditor({ initialCases, path, request }: {
     }
   }
 
+  function changeVariable(id: number, field: keyof TestCaseVariable, value: string) {
+    if (!draft) return
+    setDraft({ ...draft, variables: draft.variables.map(variable =>
+      variable.id === id ? { ...variable, [field]: value } : variable,
+    ) })
+  }
+
   return <section className="lesson-body" aria-label="Тест-кейсы задания">
     <div className="course-edit-actions">
-      <button type="button" disabled={pending || draft !== null} onClick={() => setDraft({ input: '', output: '' })}>
+      <button type="button" disabled={pending || draft !== null}
+        onClick={() => setDraft({ variables: [{ id: 0, name: '', value: '' }], output: '' })}>
         Добавить тест-кейс
       </button>
       <button type="button" disabled={pending} aria-describedby="test-case-json-format"
@@ -81,19 +92,41 @@ function TestCaseEditor({ initialCases, path, request }: {
         }} />
     </div>
     <p id="test-case-json-format" className="lesson-empty">
-      Формат JSON <code>{'{"test_cases":[{"input":"1","output":"2"}]}'}</code>
+      Формат JSON <code>{'{"test_cases":[{"input":"x = 1, y = 2","output":"3"}]}'}</code>
     </p>
     {pending && <p className="loading" role="status">Сохраняем тест-кейсы…</p>}
     {error && <p className="form-message" role="alert">{error}</p>}
     {draft && <form className="glass-card lesson-content-form" aria-label="Новый тест-кейс"
       onSubmit={event => { event.preventDefault(); void save(draft) }}>
-      <div className="course-writing-field">
-        <label htmlFor="test-case-input">Ввод</label>
-        <div className="course-text-entry">
-          <textarea id="test-case-input" value={draft.input} disabled={pending} autoFocus
-            onChange={event => setDraft({ ...draft, input: event.currentTarget.value })} />
-        </div>
-      </div>
+      <fieldset className="test-case-input" disabled={pending} aria-describedby="test-case-input-hint">
+        <legend>Ввод</legend>
+        {draft.variables.map(({ id, name, value }, index) => <div className="test-case-variable" key={id}>
+          <div className="course-text-entry">
+            <input aria-label={`Имя переменной ${index + 1}`} placeholder="Имя" value={name} autoFocus
+              autoComplete="off" spellCheck={false}
+              onChange={event => changeVariable(id, 'name', event.currentTarget.value)} />
+          </div>
+          <span aria-hidden="true">=</span>
+          <div className="course-text-entry">
+            <textarea aria-label={`Значение переменной ${index + 1}`} placeholder="Значение" value={value}
+              rows={1} spellCheck={false} onChange={event => changeVariable(id, 'value', event.currentTarget.value)} />
+          </div>
+          {draft.variables.length > 1 && <button className="test-case-variable-action" type="button"
+            aria-label={`Удалить переменную ${index + 1}`}
+            onClick={() => setDraft({ ...draft, variables: draft.variables.filter(variable => variable.id !== id) })}>
+            ×
+          </button>}
+        </div>)}
+        <button className="test-case-variable-action" type="button" aria-label="Добавить переменную"
+          disabled={draft.variables.length >= MAX_TEST_CASE_ARGUMENTS}
+          onClick={() => setDraft({ ...draft, variables: [...draft.variables, { id: nextVariableId.current++, name: '', value: '' }] })}>
+          +
+        </button>
+        <p id="test-case-input-hint" className="lesson-empty">
+          До {MAX_TEST_CASE_ARGUMENTS} аргументов на тест-кейс. Для именованных переменных укажите значения и ожидаемый вывод в формате JSON.
+          {' '}Для обычного ввода оставьте имя пустым.
+        </p>
+      </fieldset>
       <div className="course-writing-field">
         <label htmlFor="test-case-output">Ожидаемый вывод</label>
         <div className="course-text-entry">

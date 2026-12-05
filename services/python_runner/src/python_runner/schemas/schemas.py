@@ -14,7 +14,9 @@ class ProcessResult(PythonRunnerBase):
 class TestCase(PythonRunnerBase):
     position: int
     stdin: bytes
+    input_text: str
     expected: str
+    expected_json: str | None = None
 
 
 class WrongAnswerDetails(PythonRunnerBase):

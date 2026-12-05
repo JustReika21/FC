@@ -431,6 +431,7 @@ it('сохраняет правки задания и открывает стр�
   try {
     const lessonPath = '/courses/5/lessons/30'
     const taskPath = `${lessonPath}/contents/7`
+    const testCase = { input: 'x = 1, items = [2, 3]', output: '3' }
     const fetcher = setup(`${lessonPath}/edit`, (path, options) => {
       if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
       if (path === lessonPath) return json({
@@ -443,7 +444,7 @@ it('сохраняет правки задания и открывает стр�
       if (path === `${taskPath}/test_cases/preview`) return json({ test_cases: [] })
       if (path === `${taskPath}/test_cases`) {
         return options.method === 'POST'
-          ? json({ test_cases: [{ id: 1, position: 1, input: '1\n2', output: '3' }] }, 201)
+          ? json({ test_cases: [{ id: 1, position: 1, ...testCase }] }, 201)
           : json({ message: 'Тест-кейсы не найдены' }, 404)
       }
       return courseSession(path)
@@ -472,17 +473,109 @@ it('сохраняет правки задания и открывает стр�
     expect(await screen.findByText('Тест-кейсов пока нет.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Добавить тест-кейс' }))
     const form = within(screen.getByRole('form', { name: 'Новый тест-кейс' }))
-    fireEvent.change(form.getByRole('textbox', { name: 'Ввод' }), { target: { value: '1\n2' } })
+    fireEvent.change(form.getByRole('textbox', { name: 'Имя переменной 1' }), { target: { value: ' x ' } })
+    fireEvent.change(form.getByRole('textbox', { name: 'Значение переменной 1' }), { target: { value: '1' } })
+    const addVariable = form.getByRole('button', { name: 'Добавить переменную' })
+    fireEvent.click(addVariable)
+    const secondName = form.getByRole('textbox', { name: 'Имя переменной 2' })
+    expect(document.activeElement).toBe(secondName)
+    fireEvent.change(secondName, { target: { value: 'items' } })
+    fireEvent.change(form.getByRole('textbox', { name: 'Значение переменной 2' }), { target: { value: '[2, 3]' } })
+    fireEvent.click(addVariable)
+    fireEvent.click(addVariable)
+    fireEvent.click(addVariable)
+    expect(form.getAllByRole('textbox', { name: /Имя переменной/ })).toHaveLength(5)
+    expect(addVariable).toHaveProperty('disabled', true)
+    fireEvent.click(addVariable)
+    expect(form.queryByRole('textbox', { name: 'Имя переменной 6' })).toBeNull()
+    fireEvent.click(form.getByRole('button', { name: 'Удалить переменную 5' }))
+    expect(addVariable).toHaveProperty('disabled', false)
+    fireEvent.click(form.getByRole('button', { name: 'Удалить переменную 4' }))
+    fireEvent.click(form.getByRole('button', { name: 'Удалить переменную 3' }))
+    expect(form.queryByRole('textbox', { name: 'Имя переменной 3' })).toBeNull()
     fireEvent.change(form.getByRole('textbox', { name: 'Ожидаемый вывод' }), { target: { value: '3' } })
     fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
     expect(await screen.findByRole('heading', { name: 'Тест-кейс 1' })).toBeTruthy()
     expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases`, expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ test_cases: [{ input: '1\n2', output: '3' }] }),
+      body: JSON.stringify({ test_cases: [testCase] }),
     }))
   } finally {
     Reflect.deleteProperty(HTMLDialogElement.prototype, 'show')
   }
+})
+
+it('проверяет JSON для именованного ввода и принимает обычный многострочный ввод', async () => {
+  const taskPath = '/courses/5/lessons/30/contents/7'
+  const fetcher = setup(`${taskPath}/edit`, (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === `${taskPath}/test_cases`) {
+      if (options.method !== 'POST') return json({ test_cases: [] })
+      const { test_cases } = JSON.parse(String(options.body))
+      return json({ test_cases: [{ id: 1, position: 1, ...test_cases[0] }] }, 201)
+    }
+    return courseSession(path)
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Добавить тест-кейс' }))
+  const form = within(screen.getByRole('form', { name: 'Новый тест-кейс' }))
+  const name = form.getByRole('textbox', { name: 'Имя переменной 1' })
+  const value = form.getByRole('textbox', { name: 'Значение переменной 1' })
+  const save = form.getByRole('button', { name: 'Сохранить' })
+  fireEvent.change(name, { target: { value: 'x' } })
+  fireEvent.change(value, { target: { value: '1\n2' } })
+  fireEvent.change(form.getByRole('textbox', { name: 'Ожидаемый вывод' }), { target: { value: '3' } })
+  fireEvent.click(save)
+  expect((await screen.findByRole('alert')).textContent).toContain('Укажите значение переменной «x» в формате JSON.')
+  expect(fetcher.mock.calls.some(([, options]) => options?.method === 'POST' && options.body)).toBe(false)
+
+  fireEvent.change(name, { target: { value: '' } })
+  fireEvent.change(value, { target: { value: 'a = 1, b = 2, c = 3, d = 4, e = 5, f = 6' } })
+  fireEvent.click(save)
+  expect((await screen.findByRole('alert')).textContent).toContain('Можно указать не более 5 входных аргументов.')
+  expect(fetcher.mock.calls.some(([, options]) => options?.method === 'POST' && options.body)).toBe(false)
+
+  fireEvent.change(value, { target: { value: '1\n2' } })
+  fireEvent.click(save)
+  expect(await screen.findByRole('heading', { name: 'Тест-кейс 1' })).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases`, expect.objectContaining({
+    method: 'POST',
+    body: JSON.stringify({ test_cases: [{ input: '1\n2', output: '3' }] }),
+  }))
+})
+
+it('проверяет лимит аргументов при загрузке JSON с учётом строковых значений', async () => {
+  const taskPath = '/courses/5/lessons/30/contents/7'
+  const fiveArguments = 'a = 1, b = 2, c = 3, d = [4, 5], e = ' + JSON.stringify({ text: 'цитата ", f = 6' })
+  const rawInput = 'строка, a = 1, b = 2, c = 3, d = 4, e = 5, f = 6'
+  const fetcher = setup(`${taskPath}/edit`, (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === `${taskPath}/test_cases`) {
+      if (options.method !== 'POST') return json({ test_cases: [] })
+      const { test_cases } = JSON.parse(String(options.body))
+      return json({ test_cases: test_cases.map((testCase: object, index: number) => ({
+        ...testCase, id: index + 1, position: index + 1,
+      })) }, 201)
+    }
+    return courseSession(path)
+  })
+
+  await screen.findByRole('button', { name: 'Загрузить JSON' })
+  const upload = screen.getByLabelText('Файл JSON')
+  function importCases(...inputs: string[]) {
+    const body = JSON.stringify({ test_cases: inputs.map(input => ({ input, output: '3' })) })
+    const file = Object.assign(new File([body], 'cases.json'), { text: async () => body })
+    fireEvent.change(upload, { target: { files: [file] } })
+    return body
+  }
+
+  importCases(fiveArguments, `${fiveArguments},\u0085f = 6`)
+  expect((await screen.findByRole('alert')).textContent).toContain('В тест-кейсе 2 можно указать не более 5')
+  expect(fetcher.mock.calls.some(([, options]) => options?.method === 'POST' && options.body)).toBe(false)
+
+  const body = importCases(fiveArguments, rawInput)
+  expect(await screen.findByRole('heading', { name: 'Тест-кейс 2' })).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases`, expect.objectContaining({ method: 'POST', body }))
 })
 
 it('проверяет владельца курса при прямом открытии редактора урока', async () => {

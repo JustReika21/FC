@@ -1,8 +1,10 @@
 import asyncio
+import json
 import time
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
+from python_runner.execution.function_input import parse_function_arguments
 from python_runner.execution.microsandbox_backend import (
     MicrosandboxBackend, OutputLimitExceeded, SandboxCleanupError,
 )
@@ -12,7 +14,7 @@ from python_runner.settings import settings
 
 class SandboxSession(Protocol):
     async def compile(self) -> str | None: ...
-    async def run(self, stdin: bytes) -> ProcessResult: ...
+    async def run(self, stdin: bytes, *, call_solve: bool = False) -> ProcessResult: ...
 
 
 class SandboxBackend(Protocol):
@@ -41,7 +43,7 @@ class PythonCodeRunner:
             return JudgeResult(status='system_error', error_message='Сервис выполнения кода недоступен')
         try:
             source, tests = self._prepare(code, test_cases)
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError, RecursionError):
             return JudgeResult(status='system_error', error_message='Некорректное решение или тестовые данные')
 
         try:
@@ -69,15 +71,27 @@ class PythonCodeRunner:
             position = case['position']
             if type(position) is not int or position < 1:
                 raise ValueError
-            stdin = case['input']
+            input_text = case['input']
             expected = case['output']
-            if not isinstance(stdin, str) or not isinstance(expected, str):
+            if not isinstance(input_text, str) or not isinstance(expected, str):
                 raise ValueError
-            stdin = stdin.encode()
+            stdin = input_text.encode()
             size += len(stdin) + len(expected.encode())
             if size > settings.PYTHON_RUNNER_MAX_REQUEST_BYTES:
                 raise ValueError
-            tests.append(TestCase(position=position, stdin=stdin, expected=expected))
+
+            expected_json = None
+            arguments = parse_function_arguments(input_text)
+            if arguments is not None:
+                encoded_arguments = json.dumps(arguments, allow_nan=False, separators=(',', ':')).encode()
+                size += max(0, len(encoded_arguments) - len(stdin))
+                if size > settings.PYTHON_RUNNER_MAX_REQUEST_BYTES:
+                    raise ValueError
+                stdin = encoded_arguments
+                expected_json = json.dumps(json.loads(expected), allow_nan=False, sort_keys=True)
+            tests.append(TestCase(
+                position=position, stdin=stdin, input_text=input_text, expected=expected, expected_json=expected_json,
+            ))
         return source, tests
 
     @staticmethod
@@ -98,7 +112,7 @@ class PythonCodeRunner:
                 for case in tests:
                     position = case.position
                     async with asyncio.timeout(settings.PYTHON_RUNNER_PER_TEST_TIMEOUT_SECONDS):
-                        process = await sandbox.run(case.stdin)
+                        process = await sandbox.run(case.stdin, call_solve=case.expected_json is not None)
                     memory_bytes = max(memory_bytes, process.memory_bytes)
                     if process.exit_code:
                         status, error = 'runtime_error', 'Не удалось выполнить код Python'
@@ -107,10 +121,11 @@ class PythonCodeRunner:
                         actual = process.stdout.decode()
                     except UnicodeDecodeError:
                         actual = None
-                    if actual is None or actual.removesuffix('\n') != case.expected.removesuffix('\n'):
+                    expected = case.expected if case.expected_json is None else case.expected_json
+                    if actual is None or actual.removesuffix('\n') != expected.removesuffix('\n'):
                         status, error = 'wrong_answer', 'Вывод не совпал с ожидаемым'
                         wrong_answer_details = WrongAnswerDetails(
-                            input=case.stdin.decode(),
+                            input=case.input_text,
                             expected_output=case.expected,
                             actual_output=actual,
                         )

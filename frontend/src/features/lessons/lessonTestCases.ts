@@ -1,5 +1,61 @@
 export type TestCaseWrite = { input: string; output: string }
 export type TestCaseSet = { test_cases: (TestCaseWrite & { id: number; position: number })[] }
+export type TestCaseVariable = { name: string; value: string }
+export const MAX_TEST_CASE_ARGUMENTS = 5
+
+const pythonIdentifier = /^[_\p{XID_Start}][_\p{XID_Continue}]*$/u
+// eslint-disable-next-line no-control-regex -- В Python \s также включает разделители U+001C–U+001F.
+const argumentAssignment = /(?:^|,)[\p{White_Space}\u001c-\u001f]*[_\p{XID_Start}][_\p{XID_Continue}]*[\p{White_Space}\u001c-\u001f]*=(?!=)/gu
+const pythonKeywords = new Set([
+  'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del',
+  'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal',
+  'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield',
+])
+
+function checkJson(value: string, message: string) {
+  try {
+    JSON.parse(value)
+  } catch {
+    throw new SyntaxError(message)
+  }
+}
+
+function exceedsArgumentLimit(input: string): boolean {
+  // В JSON знак «=» может встретиться только внутри строки.
+  const withoutStrings = input.replace(/"(?:\\[\s\S]|[^"\\])*"/g, '""')
+  const assignments = withoutStrings.matchAll(argumentAssignment)
+  let count = 0
+  for (const assignment of assignments) {
+    if (count === 0 && assignment.index !== 0) return false
+    count += 1
+    if (count > MAX_TEST_CASE_ARGUMENTS) return true
+  }
+  return false
+}
+
+export function writeTestCase(variables: TestCaseVariable[], output: string): TestCaseWrite {
+  const plainInput = variables.length === 1 && !variables[0].name.trim() ? variables[0].value : null
+  if (variables.length > MAX_TEST_CASE_ARGUMENTS || (plainInput !== null && exceedsArgumentLimit(plainInput))) {
+    throw new SyntaxError(`Можно указать не более ${MAX_TEST_CASE_ARGUMENTS} входных аргументов.`)
+  }
+  if (plainInput !== null) return { input: plainInput, output }
+
+  const names = new Set<string>()
+  const assignments = variables.map(({ name, value }, index) => {
+    const identifier = name.trim().normalize('NFKC')
+    if (!pythonIdentifier.test(identifier) || pythonKeywords.has(identifier)) {
+      throw new SyntaxError(`Укажите допустимое имя Python для переменной ${index + 1}.`)
+    }
+    if (names.has(identifier)) throw new SyntaxError(`Имя переменной «${identifier}» повторяется.`)
+    names.add(identifier)
+
+    const argument = value.trim()
+    checkJson(argument, `Укажите значение переменной «${identifier}» в формате JSON.`)
+    return `${identifier} = ${argument}`
+  })
+  checkJson(output, 'Укажите ожидаемый вывод в формате JSON.')
+  return { input: assignments.join(', '), output }
+}
 
 export async function readTestCases(file: File): Promise<TestCaseWrite[]> {
   const text = await file.text()
@@ -18,6 +74,9 @@ export async function readTestCases(file: File): Promise<TestCaseWrite[]> {
       || !('input' in testCase) || typeof testCase.input !== 'string'
       || !('output' in testCase) || typeof testCase.output !== 'string') {
       throw new SyntaxError(`В тест-кейсе ${index + 1} поля input и output должны быть строками.`)
+    }
+    if (exceedsArgumentLimit(testCase.input)) {
+      throw new SyntaxError(`В тест-кейсе ${index + 1} можно указать не более ${MAX_TEST_CASE_ARGUMENTS} входных аргументов.`)
     }
     return { input: testCase.input, output: testCase.output }
   })
