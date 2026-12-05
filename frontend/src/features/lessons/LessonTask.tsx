@@ -1,13 +1,16 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
+import { errorMessage, post } from '../../shared/api/client'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
 import { LessonAttempts, LessonSubmissionLog, type Submission, type SubmissionPreview } from './LessonAttempts'
+import type { TestCaseSet } from './lessonTestCases'
 import { submissionsPath } from './submissionsPath'
 import { useLessonDraft } from './useLessonDraft'
 import { useLessonRun } from './useLessonRun'
 
-type TestCase = { id: number; position: number; input: string; output: string }
+type TaskContent = { content: string; default_code: string | null }
 
 type LessonTaskProps = {
   courseId: string
@@ -17,15 +20,26 @@ type LessonTaskProps = {
   language: 'Python' | 'Java'
   content: string
   starterCode: string | null
+  onTaskSaved?: (content: TaskContent) => void
 }
 
-function TestCasePreview({ courseId, lessonId, contentId, request }: Pick<LessonTaskProps, 'courseId' | 'lessonId' | 'contentId' | 'request'>) {
-  const { result, retry } = useResource<{ test_cases: TestCase[] }>(
+function TestCasePreview({ courseId, lessonId, contentId, request, editing, saving }: Pick<LessonTaskProps, 'courseId' | 'lessonId' | 'contentId' | 'request'> & {
+  editing?: boolean
+  saving?: boolean
+}) {
+  const { result, retry } = useResource<TestCaseSet>(
     `/courses/${courseId}/lessons/${lessonId}/contents/${contentId}/test_cases/preview`, request,
   )
 
   return <section className="lesson-test-cases">
-    <h4>Тест-кейсы</h4>
+    <div className="lesson-test-cases-heading">
+      <h4>Тест-кейсы</h4>
+      {editing && <Link className="glass-button lesson-dialog-button"
+        to={`/courses/${courseId}/lessons/${lessonId}/contents/${contentId}/edit`}
+        aria-disabled={saving} onClick={event => { if (saving) event.preventDefault() }}>
+        Добавить тест-кейсы
+      </Link>}
+    </div>
     {result.status === 'loading' && <p role="status">Загружаем тест-кейсы…</p>}
     {result.status === 'error' && <div className="lesson-feedback">
       <p role="alert">Не удалось загрузить тест-кейсы.</p>
@@ -44,9 +58,10 @@ function TestCasePreview({ courseId, lessonId, contentId, request }: Pick<Lesson
   </section>
 }
 
-export function LessonTask({ courseId, lessonId, contentId, request, language, content, starterCode }: LessonTaskProps) {
+export function LessonTask({ courseId, lessonId, contentId, request, language, content, starterCode, onTaskSaved }: LessonTaskProps) {
   const { session } = useAuth()
-  const userId = session.status === 'authenticated' ? session.userId : null
+  const editing = Boolean(onTaskSaved)
+  const userId = !editing && session.status === 'authenticated' ? session.userId : null
   const initialCode = starterCode ?? ''
   const { code, updateCode } = useLessonDraft(userId, lessonId, contentId, initialCode)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -56,13 +71,17 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
   const attemptsToggle = useRef<HTMLButtonElement>(null)
   const backToAttempts = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const [editDraft, setEditDraft] = useState<{ content: string; code: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const saveInFlight = useRef<AbortController | null>(null)
   const [showAttempts, setShowAttempts] = useState(false)
   const [selected, setSelected] = useState<{ attempt: SubmissionPreview; showCode: boolean } | null>(null)
   const selectedId = selected?.attempt.id ?? null
   const { result: submission, retry: retrySubmission } = useResource<Submission>(
     selectedId === null ? null : `${submissionsPath(courseId, lessonId, contentId)}/${selectedId}`, request,
   )
-  const { state: runState, pending, run, retryCheck, attemptsRevision } = useLessonRun(courseId, lessonId, contentId, request, open)
+  const { state: runState, pending, run, retryCheck, attemptsRevision } = useLessonRun(courseId, lessonId, contentId, request, open && !editing)
   const id = useId()
   const titleId = `${id}-title`
   const editorId = `${id}-editor`
@@ -70,6 +89,35 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
   const attemptsId = `${id}-attempts`
   const submissionCodeId = `${id}-submission-code`
   const description = content.trim()
+  const changed = editDraft !== null && (editDraft.content !== content || editDraft.code !== initialCode)
+
+  useEffect(() => () => saveInFlight.current?.abort(), [])
+
+  async function saveTask() {
+    if (!onTaskSaved || !editDraft || !changed || saveInFlight.current) return
+    const data: Partial<TaskContent> = {}
+    if (editDraft.content !== content) data.content = editDraft.content
+    if (editDraft.code !== initialCode) data.default_code = editDraft.code || null
+
+    const controller = new AbortController()
+    saveInFlight.current = controller
+    setSaving(true)
+    setSaveError('')
+    try {
+      const { content, default_code } = await request<TaskContent>(
+        `/courses/${courseId}/lessons/${lessonId}/contents/${contentId}`,
+        { ...post(data), method: 'PATCH', signal: controller.signal },
+      )
+      if (controller.signal.aborted) return
+      onTaskSaved({ content, default_code })
+      setEditDraft({ content, code: default_code ?? '' })
+    } catch (cause) {
+      if (!controller.signal.aborted) setSaveError(errorMessage(cause))
+    } finally {
+      saveInFlight.current = null
+      if (!controller.signal.aborted) setSaving(false)
+    }
+  }
 
   useLayoutEffect(() => {
     if (selectedId !== null) backToAttempts.current?.focus({ preventScroll: true })
@@ -84,7 +132,7 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
 
   const closeTask = useCallback(() => {
     const workspace = dialog.current
-    if (!workspace?.open || workspace.hasAttribute('data-closing')) return
+    if (saveInFlight.current || !workspace?.open || workspace.hasAttribute('data-closing')) return
 
     const animation = motion.current
     if (!animation?.currentTime) {
@@ -139,11 +187,17 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
   }, [open, closeTask])
 
   return <section className="glass-card">
-    <figure className="lesson-console">
-      <figcaption><span>Задание</span><span>{language} <span aria-hidden="true">↗</span></span></figcaption>
+    <figure className="lesson-console" aria-label={`Задание на ${language}`}>
+      <figcaption><span>Задание</span><span>{language}<span aria-hidden="true"> ↗</span></span></figcaption>
       <p className="lesson-task-conditions">{description}</p>
       <button className="lesson-console-trigger" type="button" aria-label={`Открыть задание — ${language}`}
-        aria-haspopup="dialog" aria-controls={id} ref={trigger} onClick={() => setOpen(true)} />
+        aria-haspopup="dialog" aria-controls={id} ref={trigger} onClick={() => {
+          if (editing) {
+            setEditDraft({ content, code: initialCode })
+            setSaveError('')
+          }
+          setOpen(true)
+        }} />
     </figure>
 
     {open && createPortal(<div className="lesson-task-dismiss-area" aria-hidden="true" onClick={closeTask} />, document.body)}
@@ -151,7 +205,8 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
       onClose={() => { setOpen(false); setShowAttempts(false); setSelected(null) }}>
       <header className="lesson-dialog-header">
         <h2 id={titleId}>Задание</h2>
-        <div className="lesson-dialog-actions">
+        {editing ? <button className="lesson-run-button" type="button" disabled={!changed || saving}
+          onClick={() => void saveTask()}>{saving ? 'Сохраняем…' : 'Сохранить'}</button> : <div className="lesson-dialog-actions">
           <button className="lesson-run-button" type="button" aria-label="Запустить" title="Запустить"
             disabled={pending || !code.trim() || selected?.showCode || language !== 'Python'} onClick={() => void run(code)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -165,10 +220,28 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
               <path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7" />
             </svg>
           </button>
-        </div>
-        <button className="lesson-dialog-button" type="button" onClick={closeTask}>Закрыть</button>
+        </div>}
+        <button className="lesson-dialog-button" type="button" disabled={saving} onClick={closeTask}>Закрыть</button>
       </header>
-      <div className="lesson-workspace">
+      {editing ? editDraft && <>
+        {saveError && <p className="form-message lesson-save-error" role="alert">{saveError}</p>}
+        <div className="lesson-workspace lesson-workspace-edit">
+          <section className="lesson-workspace-pane">
+            <label className="lesson-workspace-heading" htmlFor={conditionsId}>Условие</label>
+            <div className="lesson-workspace-details">
+              <textarea className="field" id={conditionsId} rows={6} value={editDraft.content} disabled={saving}
+                onChange={event => setEditDraft({ ...editDraft, content: event.currentTarget.value })} />
+              {open && <TestCasePreview courseId={courseId} lessonId={lessonId} contentId={contentId} request={request} editing saving={saving} />}
+            </div>
+          </section>
+          <section className="lesson-workspace-pane">
+            <label className="lesson-workspace-heading" htmlFor={editorId}><span>Стартовый код</span><span>{language}</span></label>
+            <textarea className="lesson-workspace-editor" id={editorId} aria-label={`Код — ${language}`}
+              value={editDraft.code} disabled={saving} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off"
+              onChange={event => setEditDraft({ ...editDraft, code: event.currentTarget.value })} />
+          </section>
+        </div>
+      </> : <div className="lesson-workspace">
         <section className="lesson-workspace-pane lesson-workspace-condition">
           {selected ? <header className="lesson-workspace-heading lesson-workspace-switch lesson-submission-heading">
             <button type="button" ref={backToAttempts} onClick={() => setSelected(null)}>← К попыткам</button>
@@ -229,7 +302,7 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
             <LessonSubmissionLog submission={runState.submission} />
           </div>}
         </section>
-      </div>
+      </div>}
     </dialog>, document.body)}
   </section>
 }

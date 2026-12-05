@@ -331,10 +331,11 @@ it('открывает редактор из строки урока, показ
 
   const heading = await screen.findByRole('button', { name: 'Линзы' })
   const theory = screen.getByText('Краткая теория')
-  const task = screen.getByText('Рассчитайте расстояние.')
+  const task = screen.getByRole('figure', { name: 'Задание на Python' })
   expect(theory.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(screen.getByText('distance = 0')).toBeTruthy()
-  expect(screen.getByText('Выведите результат.')).toBeTruthy()
+  expect(within(task).getByText('Рассчитайте расстояние.')).toBeTruthy()
+  expect(within(task).getByRole('button', { name: 'Открыть задание — Python' })).toBeTruthy()
+  expect(within(screen.getByRole('figure', { name: 'Задание на Java' })).getByText('Выведите результат.')).toBeTruthy()
   expect(fetcher.mock.calls.some(([url]) => url.includes('/enrollments/'))).toBe(false)
 
   fireEvent.click(heading)
@@ -350,6 +351,138 @@ it('открывает редактор из строки урока, показ
     headers: new Headers({ Authorization: 'Bearer course-token', 'Content-Type': 'application/json' }),
     body: JSON.stringify({ title: 'Тонкие линзы' }),
   }))
+})
+
+it('добавляет текстовый блок и задание Python с повтором сохранения после ошибки', async () => {
+  const contentsPath = '/courses/5/lessons/30/contents'
+  let submissions = 0
+  const fetcher = setup('/courses/5/lessons/30/edit', (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === '/courses/5/lessons/30') return json({ ...lessons[0], contents: [] })
+    if (path === contentsPath && options.method === 'POST') {
+      submissions += 1
+      if (submissions === 2) return json({ detail: 'Не удалось сохранить блок.' }, 500)
+      return json({ id: submissions }, 201)
+    }
+    return courseSession(path)
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Добавить контент' }))
+  expect(screen.queryByRole('button', { name: 'Добавить контент' })).toBeNull()
+  const textForm = within(screen.getByRole('form', { name: 'Создание контента' }))
+  const contentTypes = within(textForm.getByRole('group', { name: 'Тип контента' }))
+  const textType = contentTypes.getByRole('radio', { name: 'Текст', checked: true })
+  expect(document.activeElement).toBe(textType)
+  expect(textType).toHaveProperty('value', 'text')
+  expect(contentTypes.getByRole('radio', { name: 'Задание на Python' })).toHaveProperty('value', 'python')
+  expect(textForm.queryByRole('textbox', { name: 'Стартовый код' })).toBeNull()
+  const text = textForm.getByRole('textbox', { name: 'Текст', description: '0/4096' })
+  fireEvent.change(text, { target: { value: '😀'.repeat(4097) } })
+  expect(textForm.getByText('4097/4096').getAttribute('data-over-limit')).toBe('true')
+  expect(textForm.getByRole('button', { name: 'Сохранить' })).toHaveProperty('disabled', true)
+  fireEvent.change(text, { target: { value: '**Теория линз**' } })
+  fireEvent.click(textForm.getByRole('button', { name: 'Сохранить' }))
+  const theory = await screen.findByText('Теория линз')
+  const add = screen.getByRole('button', { name: 'Добавить контент' })
+  expect(theory.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(document.activeElement).toBe(add)
+  expect(screen.queryByRole('form', { name: 'Создание контента' })).toBeNull()
+
+  fireEvent.click(add)
+  const composer = screen.getByRole('form', { name: 'Создание контента' })
+  expect(theory.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const pythonForm = within(composer)
+  fireEvent.click(pythonForm.getByRole('radio', { name: 'Задание на Python' }))
+  const condition = pythonForm.getByRole('textbox', { name: 'Условие задачи' })
+  const starterCode = pythonForm.getByRole('textbox', { name: 'Стартовый код' })
+  const code = 'def solve():\n    pass\n'
+  fireEvent.change(condition, { target: { value: 'Рассчитайте фокус.' } })
+  expect(pythonForm.getByText('18/4096')).toBeTruthy()
+  fireEvent.change(starterCode, { target: { value: 'x'.repeat(4097) } })
+  expect(pythonForm.getByRole('button', { name: 'Сохранить' })).toHaveProperty('disabled', true)
+  fireEvent.change(starterCode, { target: { value: code } })
+  expect(pythonForm.getByText(`${code.length}/4096`)).toBeTruthy()
+  fireEvent.click(pythonForm.getByRole('button', { name: 'Сохранить' }))
+  expect(await pythonForm.findByRole('alert')).toHaveProperty('textContent', 'Не удалось сохранить блок.')
+  expect(condition).toHaveProperty('value', 'Рассчитайте фокус.')
+  expect(starterCode).toHaveProperty('value', code)
+  fireEvent.click(pythonForm.getByRole('button', { name: 'Сохранить' }))
+
+  const task = await screen.findByRole('figure', { name: 'Задание на Python' })
+  expect(theory.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(within(task).getByText('Рассчитайте фокус.')).toBeTruthy()
+  expect(within(task).getByRole('button', { name: 'Открыть задание — Python' })).toBeTruthy()
+  const writes = fetcher.mock.calls.filter(([url]) => url === `/api/v1${contentsPath}`)
+  expect(writes.map(([, options]) => JSON.parse(String(options.body)))).toEqual([
+    { type: 'text', content: '**Теория линз**', position: 100, default_code: null },
+    { type: 'python', content: 'Рассчитайте фокус.', position: 100, default_code: code },
+    { type: 'python', content: 'Рассчитайте фокус.', position: 100, default_code: code },
+  ])
+})
+
+it('сохраняет правки задания и открывает страницу тест-кейсов', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  Object.defineProperty(HTMLDialogElement.prototype, 'show', {
+    configurable: true,
+    value(this: HTMLDialogElement) { this.open = true },
+  })
+
+  try {
+    const lessonPath = '/courses/5/lessons/30'
+    const taskPath = `${lessonPath}/contents/7`
+    const fetcher = setup(`${lessonPath}/edit`, (path, options) => {
+      if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+      if (path === lessonPath) return json({
+        ...lessons[0],
+        contents: [{ id: 7, position: 1, type: 'python', content: 'Старое условие.', default_code: 'print(1)' }],
+      })
+      if (path === taskPath && options.method === 'PATCH') {
+        return json({ type: 'python', position: 1, content: 'Новое условие.', default_code: 'print(2)' })
+      }
+      if (path === `${taskPath}/test_cases/preview`) return json({ test_cases: [] })
+      if (path === `${taskPath}/test_cases`) {
+        return options.method === 'POST'
+          ? json({ test_cases: [{ id: 1, position: 1, input: '1\n2', output: '3' }] }, 201)
+          : json({ message: 'Тест-кейсы не найдены' }, 404)
+      }
+      return courseSession(path)
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Открыть задание — Python' }))
+    const task = within(screen.getByRole('dialog', { name: 'Задание' }))
+    const save = task.getByRole('button', { name: 'Сохранить' })
+    expect(save).toHaveProperty('disabled', true)
+    expect(task.queryByRole('button', { name: 'Запустить' })).toBeNull()
+    fireEvent.change(task.getByRole('textbox', { name: 'Условие' }), { target: { value: 'Новое условие.' } })
+    fireEvent.change(task.getByRole('textbox', { name: 'Код — Python' }), { target: { value: 'print(2)' } })
+    fireEvent.click(save)
+
+    const card = within(screen.getByRole('figure', { name: 'Задание на Python' }))
+    expect(await card.findByText('Новое условие.')).toBeTruthy()
+    expect(save).toHaveProperty('disabled', true)
+    expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}`, expect.objectContaining({
+      method: 'PATCH',
+      headers: new Headers({ Authorization: 'Bearer course-token', 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ content: 'Новое условие.', default_code: 'print(2)' }),
+    }))
+    const addCases = task.getByRole('link', { name: 'Добавить тест-кейсы' })
+    expect(addCases.getAttribute('href')).toBe(`${taskPath}/edit`)
+    fireEvent.click(addCases)
+    expect(await screen.findByText('Тест-кейсов пока нет.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить тест-кейс' }))
+    const form = within(screen.getByRole('form', { name: 'Новый тест-кейс' }))
+    fireEvent.change(form.getByRole('textbox', { name: 'Ввод' }), { target: { value: '1\n2' } })
+    fireEvent.change(form.getByRole('textbox', { name: 'Ожидаемый вывод' }), { target: { value: '3' } })
+    fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
+    expect(await screen.findByRole('heading', { name: 'Тест-кейс 1' })).toBeTruthy()
+    expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases`, expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ test_cases: [{ input: '1\n2', output: '3' }] }),
+    }))
+  } finally {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'show')
+  }
 })
 
 it('проверяет владельца курса при прямом открытии редактора урока', async () => {

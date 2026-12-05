@@ -5,7 +5,8 @@ import type { SessionRequest } from '../auth/AuthProvider'
 import { EditTextTrigger } from '../courses/EditTextTrigger'
 import { OwnedCoursePage } from '../courses/OwnedCoursePage'
 import { useResource } from '../courses/useResource'
-import { LessonMarkdown, type Lesson } from './LessonMarkdown'
+import { LessonContentEditor } from './LessonContentEditor'
+import type { Lesson } from './LessonMarkdown'
 import { lessonTitleLimit } from './lessonLimits'
 
 export function EditLessonPage() {
@@ -13,12 +14,13 @@ export function EditLessonPage() {
   return <OwnedCoursePage mode="edit-lesson">{(course, courseId, request) =>
     /^\d+$/.test(lessonId)
       ? <LessonEditor key={`${course.author_id}/${courseId}/${lessonId}`}
-        path={`/courses/${courseId}/lessons/${lessonId}`} request={request} />
+        courseId={courseId} lessonId={lessonId} request={request} />
       : <h1>Урок не найден</h1>
   }</OwnedCoursePage>
 }
 
-function LessonEditor({ path, request }: { path: string; request: SessionRequest }) {
+function LessonEditor({ courseId, lessonId, request }: { courseId: string; lessonId: string; request: SessionRequest }) {
+  const path = `/courses/${courseId}/lessons/${lessonId}`
   const { result, retry } = useResource<Lesson>(path, request)
   if (result.status === 'loading') return <p className="loading" role="status">Загружаем урок…</p>
   if (result.status === 'error') {
@@ -32,24 +34,12 @@ function LessonEditor({ path, request }: { path: string; request: SessionRequest
   }
 
   const lesson = result.data
-  const blocks = [...lesson.contents].sort((a, b) => a.position - b.position)
   return <>
     <header className="glass-card lesson-header">
       <p className="lesson-number">Урок {lesson.position}</p>
       <LessonTitleEditor title={lesson.title} path={path} request={request} />
     </header>
-    <div className="lesson-body">
-      {blocks.length === 0 && <p className="lesson-empty">В этом уроке пока нет материалов.</p>}
-      {blocks.map(block => <div key={block.id} className="glass-card lesson-prose">
-        {block.type !== 'text' && <h2>Задание на {block.type === 'python' ? 'Python' : 'Java'}</h2>}
-        {block.content.trim()
-          ? <LessonMarkdown text={block.content} />
-          : <p>{block.type === 'text' ? 'Текстовый блок пуст.' : 'Условие пока не добавлено.'}</p>}
-        {block.type !== 'text' && block.default_code && <>
-          <h3>Стартовый код</h3><pre><code>{block.default_code}</code></pre>
-        </>}
-      </div>)}
-    </div>
+    <LessonContentEditor initialBlocks={lesson.contents} path={path} courseId={courseId} lessonId={lesson.id} request={request} />
   </>
 }
 

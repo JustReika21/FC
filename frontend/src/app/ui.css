@@ -84,7 +84,7 @@ button:disabled {
   font-weight: 450;
 }
 
-.field:focus { border-color: var(--copper); }
+.field:focus { background-color: #fff8eb; }
 
 .pagination {
   display: flex;

@@ -7,6 +7,7 @@ import { CreateCoursePage } from '../features/courses/CreateCoursePage'
 import { EditCoursePage } from '../features/courses/EditCoursePage'
 import { CreateLessonPage } from '../features/lessons/CreateLessonPage'
 import { EditLessonPage } from '../features/lessons/EditLessonPage'
+import { EditLessonTestCasesPage } from '../features/lessons/EditLessonTestCasesPage'
 import { LessonPage } from '../features/lessons/LessonPage'
 import { ProfilePage } from '../features/profile/ProfilePage'
 
@@ -49,6 +50,7 @@ export function App() {
     <Route path="/courses/:courseId/edit/" element={<EditCoursePage />} />
     <Route path="/courses/:courseId/lessons/new" element={<CreateLessonPage />} />
     <Route path="/courses/:courseId/lessons/:lessonId/edit" element={<EditLessonPage />} />
+    <Route path="/courses/:courseId/lessons/:lessonId/contents/:contentId/edit" element={<EditLessonTestCasesPage />} />
     <Route path="/courses/:courseId/lessons/:lessonId" element={<LessonPage />} />
     <Route path="/profile/:userId" element={<ProfilePage />} />
     <Route path="/login" element={<AccountPage />} />

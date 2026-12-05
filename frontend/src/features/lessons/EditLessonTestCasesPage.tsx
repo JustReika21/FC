@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { ApiError, errorMessage, post } from '../../shared/api/client'
+import type { SessionRequest } from '../auth/AuthProvider'
+import { OwnedCoursePage } from '../courses/OwnedCoursePage'
+import { useResource } from '../courses/useResource'
+import { readTestCases, type TestCaseSet, type TestCaseWrite } from './lessonTestCases'
+
+export function EditLessonTestCasesPage() {
+  const { lessonId = '', contentId = '' } = useParams()
+  return <OwnedCoursePage mode="edit-lesson">{(_, courseId, request) => {
+    if (!/^\d+$/.test(lessonId) || !/^\d+$/.test(contentId)) return <h1>Задание не найдено</h1>
+    const lessonPath = `/courses/${courseId}/lessons/${lessonId}`
+    const path = `${lessonPath}/contents/${contentId}/test_cases`
+    return <TestCaseList key={path} path={path} request={request} />
+  }}</OwnedCoursePage>
+}
+
+function TestCaseList({ path, request }: { path: string; request: SessionRequest }) {
+  const { result, retry } = useResource<TestCaseSet>(path, request)
+  if (result.status === 'loading') return <p className="loading" role="status">Загружаем тест-кейсы…</p>
+  if (result.status === 'error') {
+    if (result.error instanceof ApiError && result.error.status === 404 && result.error.message === 'Тест-кейсы не найдены') {
+      return <TestCaseEditor initialCases={[]} path={path} request={request} />
+    }
+    return <div className="lesson-feedback">
+      <p role="alert">{errorMessage(result.error)}</p>
+      <button type="button" onClick={retry}>Повторить</button>
+    </div>
+  }
+  return <TestCaseEditor initialCases={result.data.test_cases} path={path} request={request} />
+}
+
+function TestCaseEditor({ initialCases, path, request }: {
+  initialCases: TestCaseSet['test_cases']
+  path: string
+  request: SessionRequest
+}) {
+  const [cases, setCases] = useState(initialCases)
+  const [draft, setDraft] = useState<TestCaseWrite | null>(null)
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  const upload = useRef<HTMLInputElement>(null)
+  const inFlight = useRef<AbortController | null>(null)
+  useEffect(() => () => inFlight.current?.abort(), [])
+
+  async function save(source: TestCaseWrite | File) {
+    if (inFlight.current) return
+    const controller = new AbortController()
+    inFlight.current = controller
+    setPending(true)
+    setError('')
+    try {
+      const importing = source instanceof File
+      const testCases = importing ? await readTestCases(source) : [source]
+      if (controller.signal.aborted) return
+      const { test_cases } = await request<TestCaseSet>(path, { ...post({ test_cases: testCases }), signal: controller.signal })
+      if (controller.signal.aborted) return
+      setCases(test_cases)
+      if (!importing) setDraft(null)
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof SyntaxError ? cause.message : errorMessage(cause))
+    } finally {
+      inFlight.current = null
+      if (!controller.signal.aborted) setPending(false)
+    }
+  }
+
+  return <section className="lesson-body" aria-label="Тест-кейсы задания">
+    <div className="course-edit-actions">
+      <button type="button" disabled={pending || draft !== null} onClick={() => setDraft({ input: '', output: '' })}>
+        Добавить тест-кейс
+      </button>
+      <button type="button" disabled={pending} aria-describedby="test-case-json-format"
+        onClick={() => upload.current?.click()}>Загрузить JSON</button>
+      <input type="file" accept=".json,application/json" aria-label="Файл JSON" hidden ref={upload}
+        onChange={event => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) void save(file)
+        }} />
+    </div>
+    <p id="test-case-json-format" className="lesson-empty">
+      Формат JSON <code>{'{"test_cases":[{"input":"1","output":"2"}]}'}</code>
+    </p>
+    {pending && <p className="loading" role="status">Сохраняем тест-кейсы…</p>}
+    {error && <p className="form-message" role="alert">{error}</p>}
+    {draft && <form className="glass-card lesson-content-form" aria-label="Новый тест-кейс"
+      onSubmit={event => { event.preventDefault(); void save(draft) }}>
+      <div className="course-writing-field">
+        <label htmlFor="test-case-input">Ввод</label>
+        <div className="course-text-entry">
+          <textarea id="test-case-input" value={draft.input} disabled={pending} autoFocus
+            onChange={event => setDraft({ ...draft, input: event.currentTarget.value })} />
+        </div>
+      </div>
+      <div className="course-writing-field">
+        <label htmlFor="test-case-output">Ожидаемый вывод</label>
+        <div className="course-text-entry">
+          <textarea id="test-case-output" value={draft.output} disabled={pending}
+            onChange={event => setDraft({ ...draft, output: event.currentTarget.value })} />
+        </div>
+      </div>
+      <div className="lesson-content-actions">
+        <button type="submit" disabled={pending}>Сохранить</button>
+        <button type="button" disabled={pending} onClick={() => { setDraft(null); setError('') }}>Отмена</button>
+      </div>
+    </form>}
+    {cases.length === 0 && <p className="lesson-empty">Тест-кейсов пока нет.</p>}
+    {[...cases].sort((a, b) => a.position - b.position).map(testCase => <article className="glass-card lesson-prose" key={testCase.id}>
+      <h2>Тест-кейс {testCase.position}</h2>
+      <dl>
+        <dt>Ввод</dt><dd><pre>{testCase.input}</pre></dd>
+        <dt>Ожидаемый вывод</dt><dd><pre>{testCase.output}</pre></dd>
+      </dl>
+    </article>)}
+  </section>
+}

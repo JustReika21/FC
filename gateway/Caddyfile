@@ -53,7 +53,7 @@
 
 		@lesson_patch {
 			method PATCH
-			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+(/contents/[0-9]+/test_cases/[0-9]+)?$
+			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+(/contents/[0-9]+(/test_cases/[0-9]+)?)?$
 		}
 		reverse_proxy @lesson_patch lesson:8000
 
