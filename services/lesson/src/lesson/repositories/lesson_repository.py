@@ -32,6 +32,23 @@ class LessonRepository:
         )
         return await self.db.scalar(stmt)
 
+    async def is_user_completed_lesson(
+            self,
+            lesson_id: int,
+            course_id: int,
+            user_id: int
+    ) -> bool:
+        stmt = select(
+            select(UserLessonComplete)
+            .where(
+                UserLessonComplete.lesson_id == lesson_id,
+                UserLessonComplete.course_id == course_id,
+                UserLessonComplete.user_id == user_id
+            )
+            .exists()
+        )
+        return await self.db.scalar(stmt)
+
     async def update_lesson(
         self, lesson_id: int, course_id: int, data: LessonUpdateRequest
     ) -> Lesson | None:

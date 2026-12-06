@@ -64,24 +64,50 @@
 
 /* Страница курса */
 .course-panel .notice { padding: 0; }
-.course-intro-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: .75rem 1rem;
+.course-intro { display: flow-root; }
+.course-intro-actions {
+  display: grid;
+  justify-items: end;
+  gap: .5rem;
+  float: inline-end;
+  max-inline-size: min(100%, 15rem);
+  margin-inline-start: 1rem;
+  margin-block-end: .75rem;
+  text-align: end;
 }
-.course-edit-link { flex: none; gap: .5rem; }
-.course-intro h1 { max-width: 24ch; }
+.course-intro-actions > :is(button, a) { text-align: center; }
+.course-intro-actions > .course-enrollment-action {
+  display: grid;
+  place-items: center;
+  inline-size: 9rem;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+}
+.course-edit-link { gap: .5rem; }
+.course-enrollment-status { padding: .5rem 1rem; color: #615d56; }
+.course-intro :is(h1, p, .course-edit-text) {
+  hyphens: auto;
+  hyphenate-character: "-";
+}
+.course-intro h1 { text-wrap: wrap; }
 .course-intro p {
-  max-width: 68ch;
   margin-top: 1rem;
   color: var(--chestnut);
   white-space: pre-line;
 }
 @media (max-width: 35rem) {
-  .course-intro-heading { flex-direction: column; }
-  .course-edit-link { order: -1; align-self: flex-end; }
+  .course-intro h1 { clear: inline-end; }
 }
+.course-description {
+  clear: inline-end;
+}
+.course-description-preview { position: relative; }
+.course-description-content[data-expanded="false"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+.course-description-toggle { margin-top: .5rem; }
 .course-edit-text {
   display: inline;
   min-height: 0;
@@ -93,6 +119,8 @@
   text-align: start;
   white-space: inherit;
 }
+.course-description-preview > .course-edit-text { position: absolute; inset: 0; }
+.course-description-preview:has(> .course-edit-text:enabled:is(:hover, :focus-visible)) > p { color: #a3440b; }
 .course-edit-text::before { content: none; }
 .course-edit-text:is(:hover, :focus-visible) { color: #a3440b; }
 .course-edit-hint {
@@ -242,8 +270,7 @@
 }
 .course-text-entry :is(input, textarea):focus::placeholder { opacity: 0; }
 .course-form-actions { grid-area: actions; display: grid; justify-items: start; gap: .875rem; }
-.course-submit { gap: .6rem; }
-.course-submit span { font-size: 1.25rem; line-height: 1; }
+.course-submit-arrow { font-size: 1.25rem; line-height: 1; }
 .course-cover-field {
   grid-area: cover;
   display: flex;
@@ -257,6 +284,11 @@
   border-radius: var(--panel-radius);
 }
 .course-cover-preview :is(.course-cover, .course-cover-crop) { border-radius: inherit; }
+.course-cover-preview > .loading-ring {
+  position: absolute;
+  inset: 0;
+  min-block-size: 0;
+}
 .course-cover-preview:hover { --cover-brightness: .88; }
 .course-cover-picker { gap: .6rem; margin-block-start: auto; }
 .course-cover-reset:disabled { cursor: default; }

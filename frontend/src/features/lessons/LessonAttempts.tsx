@@ -1,6 +1,7 @@
 import type { SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
 import { submissionsPath } from './submissionsPath'
+import { LoadingRing } from '../../shared/ui/LoadingRing'
 
 const statusLabels = {
   running: 'Проверяется',
@@ -49,7 +50,7 @@ export function LessonAttempts({ courseId, lessonId, contentId, request, onSelec
     `${submissionsPath(courseId, lessonId, contentId)}/preview`, request,
   )
 
-  if (result.status === 'loading') return <p role="status">Загружаем попытки…</p>
+  if (result.status === 'loading') return <LoadingRing label="Загружаем попытки" />
   if (result.status === 'error') return <div className="lesson-feedback">
     <p role="alert">Не удалось загрузить попытки.</p>
     <button className="lesson-dialog-button" type="button" onClick={retry}>Повторить</button>

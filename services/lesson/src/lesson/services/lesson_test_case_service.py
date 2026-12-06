@@ -6,9 +6,16 @@ from lesson.exc.exceptions import (
     LessonTestCasesConflict,
     LessonTestCasesNotFound,
 )
-from lesson.repositories.lesson_test_case_repository import LessonTestCaseRepository
-from lesson.schemas.schemas import CurrentUser, LessonTestCaseSetWrite, \
-    LessonTestCaseSet, LessonTestCaseWrite, LessonTestCaseRead
+from lesson.repositories.lesson_test_case_repository import \
+    LessonTestCaseRepository, TEST_CASES_PER_PAGE
+from lesson.schemas.schemas import (
+    CurrentUser,
+    LessonTestCaseRead,
+    LessonTestCaseSet,
+    LessonTestCaseSetWrite,
+    LessonTestCaseWrite,
+    PaginatedLessonTestCaseSet,
+)
 
 
 class LessonTestCaseService:
@@ -90,6 +97,33 @@ class LessonTestCaseService:
         if not cases:
             raise LessonTestCasesNotFound('Тест-кейсы не найдены')
         return self._response(cases)
+
+    async def get_paginated_lesson_test_cases(
+        self,
+        lesson_id: int,
+        course_id: int,
+        lesson_content_id: int,
+        user: CurrentUser,
+        page: int,
+    ) -> PaginatedLessonTestCaseSet:
+        await self.access_service.ensure_can_access_to_lesson_content(lesson_id, course_id, lesson_content_id, user)
+        total_cases = await self.repo.total_test_cases(lesson_content_id)
+        if total_cases == 0:
+            raise LessonTestCasesNotFound('Тест-кейсы не найдены')
+
+        cases = await self.repo.list_cases_page_for_content(
+            lesson_content_id,
+            page
+        )
+
+        validated_cases = PaginatedLessonTestCaseSet(
+            test_cases=self._response(cases).test_cases,
+            total=total_cases,
+            page=page,
+            limit=TEST_CASES_PER_PAGE,
+            pages=(total_cases + TEST_CASES_PER_PAGE - 1) // TEST_CASES_PER_PAGE,
+        )
+        return validated_cases
 
     async def get_preview_lesson_test_cases(
         self,

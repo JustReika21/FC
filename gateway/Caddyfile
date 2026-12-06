@@ -35,7 +35,7 @@
 
 		@lesson_get {
 			method GET
-			path_regexp ^/api/v1/courses/[0-9]+/lessons(/[0-9]+(/contents/[0-9]+/test_cases(/preview)?)?)?$
+			path_regexp ^/api/v1/courses/[0-9]+/lessons(/[0-9]+(/contents/[0-9]+/test_cases(/(preview|all))?)?)?$
 		}
 		reverse_proxy @lesson_get lesson:8000
 

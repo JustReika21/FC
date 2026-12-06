@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { addSoftHyphens } from '../../shared/text/addSoftHyphens'
 import defaultCover from '../courses/assets/default.jpg'
 import { useResource } from '../courses/useResource'
+import { LoadingRing } from '../../shared/ui/LoadingRing'
 
 type EnrolledCourse = {
   id: number
@@ -60,8 +61,8 @@ export function ProfileCourses({ userId, ownProfile }: { userId: string; ownProf
   const { result, retry } = useResource<PaginatedUserEnrollments>(`/enrollments/${userId}?page=${page}`)
 
   return <section className="profile-courses" aria-labelledby="profile-courses-title">
-    <h2 id="profile-courses-title" className={ownProfile ? 'visually-hidden' : undefined}>Курсы пользователя</h2>
-    {result.status === 'loading' && <p className="loading" role="status">Загружаем курсы…</p>}
+    <h2 id="profile-courses-title" className="visually-hidden">Курсы пользователя</h2>
+    {result.status === 'loading' && <LoadingRing label="Загружаем курсы" />}
     {result.status === 'error' && <div className="glass-card profile-card notice">
       <p role="alert">Не удалось загрузить курсы.</p>
       <button onClick={retry}>Повторить</button>
@@ -72,7 +73,7 @@ export function ProfileCourses({ userId, ownProfile }: { userId: string; ownProf
       </ul>}
       {result.data.total === 0 && <div className="glass-card profile-card notice">
         <p>{ownProfile ? 'Вы пока не записаны ни на один курс.' : 'У пользователя пока нет курсов.'}</p>
-        {ownProfile && <Link className="glass-button" to="/">К каталогу курсов</Link>}
+        {ownProfile && <Link className="glass-button" to="/courses">К каталогу курсов</Link>}
       </div>}
       {result.data.total > 0 && page > result.data.pages && <div className="glass-card profile-card notice">
         <p>На этой странице пока нет курсов.</p>

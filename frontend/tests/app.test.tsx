@@ -1,15 +1,24 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitForElementToBeRemoved, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, waitForElementToBeRemoved, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../src/app/App'
 import defaultCover from '../src/features/courses/assets/default.jpg'
 import { LessonAttempts } from '../src/features/lessons/LessonAttempts'
+import type { TestCaseSet } from '../src/features/lessons/lessonTestCases'
 import { useLessonRun } from '../src/features/lessons/useLessonRun'
 import { request } from '../src/shared/api/client'
 
 type Handler = (path: string, options: RequestInit) => Response | Promise<Response> | undefined
 const json = (value: unknown, status = 200) => Response.json(value, { status })
 const emptyCatalog = { courses: [], page: 1, pages: 0, total: 0 }
+
+function testCasePage(cases: TestCaseSet['test_cases'], page = 1) {
+  const limit = 50
+  return json({
+    test_cases: cases.slice((page - 1) * limit, page * limit),
+    page, limit, total: cases.length, pages: Math.ceil(cases.length / limit),
+  })
+}
 
 function setup(path: string, handler: Handler) {
   const fetcher = vi.fn(async (url: string, options: RequestInit) => {
@@ -25,7 +34,7 @@ function setup(path: string, handler: Handler) {
   return fetcher
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals() })
 
 it('загружает попытки по пути курса, урока и блока', async () => {
   const fetcher = vi.fn().mockResolvedValue(json([]))
@@ -58,6 +67,96 @@ it('отправляет решение и проверяет результат
     expect(result.current.state.status).toBe('complete')
   } finally {
     vi.useRealTimers()
+  }
+})
+
+it('подсвечивает код Python, меняет отступы клавишами Tab и Enter и отправляет решение', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  Object.defineProperty(HTMLDialogElement.prototype, 'show', {
+    configurable: true,
+    value(this: HTMLDialogElement) { this.open = true },
+  })
+
+  try {
+    const lessonPath = '/courses/5/lessons/10'
+    const taskPath = `${lessonPath}/contents/7`
+    const starterCode = 'def solve():\nreturn 1'
+    const fetcher = setup(lessonPath, path => {
+      if (path === lessonPath) return json({
+        ...lessons[1],
+        contents: [{ id: 7, type: 'python', position: 1, content: 'Верните число 1.', default_code: starterCode }],
+      })
+      if (path === `${taskPath}/test_cases/preview`) return json({ test_cases: [] })
+      if (path === `${taskPath}/submissions`) return json({ id: 21, status: 'accepted' }, 201)
+      return courseSession(path)
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Открыть задание — Python' }))
+    const dialog = screen.getByRole('dialog')
+    const task = within(dialog)
+    const editor = task.getByRole<HTMLTextAreaElement>('textbox', { name: 'Код — Python' })
+    expect(dialog.querySelector('.python-keyword')?.textContent).toBe('def')
+    const gutter = dialog.querySelector<HTMLElement>('.lesson-code-line-numbers')
+    expect(gutter?.textContent?.trim()).toBe('1\n2')
+    editor.scrollTop = 24
+    fireEvent.scroll(editor)
+    expect(gutter?.scrollTop).toBe(24)
+    const indentStart = starterCode.indexOf('return')
+    editor.setSelectionRange(indentStart, indentStart)
+    expect(fireEvent.keyDown(editor, { key: 'Tab' })).toBe(false)
+    const solution = 'def solve():\n    return 1'
+    expect(editor.value).toBe(solution)
+    expect(editor.selectionStart).toBe(indentStart + 4)
+    editor.setSelectionRange(solution.length, solution.length)
+    expect(fireEvent.keyDown(editor, { key: 'Tab', shiftKey: true })).toBe(false)
+    expect(editor.value).toBe(starterCode)
+    expect(editor.selectionStart).toBe(starterCode.length)
+    fireEvent.keyDown(editor, { key: 'Tab', shiftKey: true })
+    expect(editor.value).toBe(starterCode)
+    editor.setSelectionRange(indentStart, indentStart)
+    fireEvent.keyDown(editor, { key: 'Tab' })
+    fireEvent.keyDown(editor, { key: 'm', code: 'KeyM', ctrlKey: true })
+    expect(fireEvent.keyDown(editor, { key: 'Tab', shiftKey: true })).toBe(true)
+
+    fireEvent.click(task.getByRole('button', { name: 'Запустить' }))
+    await waitFor(() => expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/submissions`, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ code: solution, language: 'python' }),
+    })))
+    fireEvent.click(task.getByRole('button', { name: 'Сбросить код' }))
+    expect(editor.value).toBe(starterCode)
+
+    for (const [source, indent] of [
+      ['def solve(value):', '    '],
+      ['def solve(value):\n    if value: # Проверка', '        '],
+      ['def solve(values):\n    for value in values:', '        '],
+      ['def solve(value):\n    return value', '    '],
+      ['def solve(\n    value,\n    ):', '    '],
+      ['def solve(value):\n    value = "if value:"', '    '],
+    ]) {
+      fireEvent.change(editor, { target: { value: source } })
+      editor.setSelectionRange(source.length, source.length)
+      expect(fireEvent.keyDown(editor, { key: 'Enter' })).toBe(false)
+      expect(editor.value).toBe(`${source}\n${indent}`)
+      expect(dialog.querySelector('.python-variable')?.textContent).toMatch(/^values?$/)
+    }
+    const dictionary = 'data = {"key":'
+    fireEvent.change(editor, { target: { value: dictionary } })
+    editor.setSelectionRange(dictionary.length, dictionary.length)
+    expect(fireEvent.keyDown(editor, { key: 'Enter' })).toBe(true)
+
+    fireEvent.change(editor, { target: { value: 'def solve():\n        return 1' } })
+    editor.setSelectionRange(indentStart + 8, indentStart + 8)
+    expect(fireEvent.keyDown(editor, { key: 'Backspace' })).toBe(false)
+    expect(editor.value).toBe(solution)
+    expect(editor.selectionStart).toBe(indentStart + 4)
+    editor.setSelectionRange(solution.length, solution.length)
+    expect(fireEvent.keyDown(editor, { key: 'Backspace' })).toBe(true)
+    editor.setSelectionRange(indentStart, indentStart + 4)
+    expect(fireEvent.keyDown(editor, { key: 'Backspace' })).toBe(true)
+    fireEvent.click(task.getByRole('button', { name: 'Сбросить код' }))
+  } finally {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'show')
   }
 })
 
@@ -95,9 +194,36 @@ it('открывает сохранённую попытку по пути ку�
   }
 })
 
+it('показывает главную и открывает каталог из меню и с главной', async () => {
+  const fetcher = setup('/', () => undefined)
+  expect(screen.getByRole('heading', { name: 'FC', level: 1 })).toBeTruthy()
+  expect(fetcher).not.toHaveBeenCalledWith('/api/v1/courses?page=1', expect.anything())
+
+  const coursesLink = screen.getByRole('link', { name: 'Курсы' })
+  expect(coursesLink.getAttribute('href')).toBe('/courses')
+  fireEvent.click(coursesLink)
+  expect(await screen.findByText('Курсов пока нет.')).toBeTruthy()
+  expect(coursesLink.getAttribute('aria-current')).toBe('page')
+
+  fireEvent.click(screen.getByRole('link', { name: 'FC' }))
+  expect(coursesLink.hasAttribute('aria-current')).toBe(false)
+  const catalogLink = within(screen.getByRole('region', { name: 'Учиться на практике' }))
+    .getByRole('link', { name: 'Смотреть курсы' })
+  expect(catalogLink.className).toBe('glass-button')
+  fireEvent.click(catalogLink)
+  expect(await screen.findByRole('heading', { name: 'Каталог курсов' })).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('link', { name: 'FC' }))
+  const createCourse = within(screen.getByRole('region', { name: 'Создавать свои курсы' }))
+    .getByRole('link', { name: 'Создать курс' })
+  expect(createCourse.getAttribute('href')).toBe('/courses/new')
+  fireEvent.click(createCourse)
+  expect(await within(screen.getByRole('main')).findByRole('link', { name: 'Войдите' })).toBeTruthy()
+})
+
 it('показывает обложки из каталога и подставляет стандартную при ошибке', async () => {
   const cover = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII='
-  setup('/', path => {
+  setup('/courses', path => {
     if (path === '/courses?page=1') return json({
       ...emptyCatalog,
       courses: [
@@ -120,7 +246,7 @@ it('показывает обложки из каталога и подстав�
 
 it('загружает страницу каталога из URL и отменяет её запрос при переходе', async () => {
   let firstSignal: AbortSignal | null | undefined
-  setup('/?page=2', (path, options) => {
+  setup('/courses?page=2', (path, options) => {
     if (path === '/courses?page=2') {
       firstSignal = options.signal
       return json({ courses: [{ id: 3, title: 'Алгебра' }], pages: 3, total: 21 })
@@ -131,7 +257,36 @@ it('загружает страницу каталога из URL и отмен�
   fireEvent.click(screen.getByRole('link', { name: 'Далее →' }))
   expect(await screen.findByRole('heading', { name: 'Геометрия' })).toBeTruthy()
   expect(firstSignal?.aborted).toBe(true)
-  expect(screen.getByRole('link', { name: '← Назад' }).getAttribute('href')).toBe('/?page=2')
+  const previous = screen.getByRole('link', { name: '← Назад' })
+  expect(previous.getAttribute('href')).toBe('/courses?page=2')
+  fireEvent.click(previous)
+  expect(await screen.findByRole('heading', { name: 'Алгебра' })).toBeTruthy()
+})
+
+it('показывает предыдущий каталог сразу и обновляет его после ответа сервера', async () => {
+  let catalogRequests = 0
+  let finishRefresh!: (response: Response) => void
+  setup('/courses', path => {
+    if (path === '/courses?page=1') {
+      if (++catalogRequests > 1) return new Promise(resolve => { finishRefresh = resolve })
+      return json({ ...emptyCatalog, courses: [{ id: 5, title: 'Оптика' }], total: 1, pages: 1 })
+    }
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика' })
+    if (path === '/courses/5/lessons') return json([])
+  })
+
+  expect(screen.getByRole('status', { name: 'Загружаем курсы' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('link', { name: 'Оптика' }))
+  await screen.findByRole('heading', { name: 'Оптика' })
+  fireEvent.click(screen.getByRole('link', { name: '← К каталогу' }))
+
+  expect(catalogRequests).toBe(2)
+  expect(screen.getByRole('link', { name: 'Оптика' })).toBeTruthy()
+  expect(screen.queryByRole('status', { name: 'Загружаем курсы' })).toBeNull()
+  await act(async () => finishRefresh(json({
+    ...emptyCatalog, courses: [{ id: 5, title: 'Основы оптики' }], total: 1, pages: 1,
+  })))
+  expect(screen.getByRole('link', { name: 'Основы оптики' })).toBeTruthy()
 })
 
 it('оставляет название курса при сбое уроков и повторяет только запрос списка', async () => {
@@ -170,6 +325,8 @@ function courseSession(path: string) {
   if (path === '/auth/me') return json({ id: 1, email: 'anna@example.org' })
   if (path === '/courses/5') return json({ id: 5, title: 'Оптика' })
   if (path === '/courses/5/lessons') return json(lessons)
+  if (path === '/enrollments/5/total_completed_lessons') return json(0)
+  if (path === '/enrollments/5/progress') return json({}, 404)
 }
 
 it('показывает автору ссылку на редактор и проверяет автора по данным курса после перехода', async () => {
@@ -180,7 +337,7 @@ it('показывает автору ссылку на редактор и пр
   })
 
   const edit = await screen.findByRole('link', { name: 'Редактировать' })
-  expect(edit.getAttribute('href')).toBe('/courses/5/edit/')
+  expect(edit.getAttribute('href')).toBe('/courses/5/edit')
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/v1/courses/5')).toHaveLength(1)
   fireEvent.click(edit)
   expect(await screen.findByRole('button', { name: 'Оптика' })).toBeTruthy()
@@ -353,9 +510,9 @@ it('открывает редактор из строки урока, показ
   }))
 })
 
-it('редактирует текстовый блок на странице урока и сохраняет черновик при ошибке', async () => {
+it('редактирует текстовый блок урока и сохраняет черновик при ошибке', async () => {
   const lessonPath = '/courses/1/lessons/1'
-  const original = '**Теория** и [ссылка](/courses/1)'
+  const original = '**Теория** и [ссылка](/courses/1) с `print(1)`.\n\n```python\nprint(1)\n```'
   const edited = '## Новая теория\n\n    print(1)'
   const block = { id: 4, type: 'text', position: 1, content: original, default_code: null }
   let attempts = 0
@@ -373,7 +530,11 @@ it('редактирует текстовый блок на странице у�
   const trigger = await screen.findByRole('button', { name: 'Редактировать текстовый блок' })
   expect(trigger).toHaveProperty('className', 'course-edit-text')
   expect(trigger).toHaveProperty('textContent', 'Изменить')
-  fireEvent.click(trigger)
+  expect(screen.queryByRole('button', { name: 'Скопировать код' })).toBeNull()
+  const [inline, snippet] = screen.getAllByRole('button', { name: 'Изменить текстовый блок' })
+  expect(inline.querySelector('[data-line-number]')).toBeNull()
+  expect(snippet.querySelector('[data-line-number]')?.getAttribute('data-line-number')).toBe('1')
+  fireEvent.click(inline)
   let form = within(screen.getByRole('form', { name: 'Редактирование текстового блока' }))
   let field = form.getByRole('textbox', { name: 'Текст' })
   expect(field).toHaveProperty('value', original)
@@ -387,7 +548,7 @@ it('редактирует текстовый блок на странице у�
 
   const edit = screen.getByRole('button', { name: 'Редактировать текстовый блок' })
   expect(document.activeElement).toBe(edit)
-  fireEvent.click(edit)
+  fireEvent.keyDown(screen.getAllByRole('button', { name: 'Изменить текстовый блок' })[1], { key: 'Enter' })
   form = within(screen.getByRole('form', { name: 'Редактирование текстового блока' }))
   field = form.getByRole('textbox', { name: 'Текст' })
   fireEvent.change(field, { target: { value: edited } })
@@ -486,6 +647,7 @@ it('сохраняет правки задания и открывает стр�
     const lessonPath = '/courses/5/lessons/30'
     const taskPath = `${lessonPath}/contents/7`
     const testCase = { input: 'x = 1, items = [2, 3]', output: '3' }
+    const cases: TestCaseSet['test_cases'] = []
     const fetcher = setup(`${lessonPath}/edit`, (path, options) => {
       if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
       if (path === lessonPath) return json({
@@ -496,10 +658,12 @@ it('сохраняет правки задания и открывает стр�
         return json({ type: 'python', position: 1, content: 'Новое условие.', default_code: 'print(2)' })
       }
       if (path === `${taskPath}/test_cases/preview`) return json({ test_cases: [] })
-      if (path === `${taskPath}/test_cases`) {
-        return options.method === 'POST'
-          ? json({ test_cases: [{ id: 1, position: 1, ...testCase }] }, 201)
-          : json({ message: 'Тест-кейсы не найдены' }, 404)
+      if (path === `${taskPath}/test_cases?page=1`) {
+        return cases.length ? testCasePage(cases) : json({ message: 'Тест-кейсы не найдены' }, 404)
+      }
+      if (path === `${taskPath}/test_cases` && options.method === 'POST') {
+        cases.push({ id: 1, position: 1, ...testCase })
+        return json({ test_cases: cases }, 201)
       }
       return courseSession(path)
     })
@@ -541,6 +705,12 @@ it('сохраняет правки задания и открывает стр�
     expect(await screen.findByText('Тест-кейсов пока нет.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Добавить тест-кейс' }))
     const form = within(screen.getByRole('form', { name: 'Новый тест-кейс' }))
+    const help = form.getByRole('button', { name: 'Подсказка к полю «Ввод»' })
+    expect(form.queryByRole('tooltip')).toBeNull()
+    fireEvent.click(help)
+    expect(form.getByRole('tooltip').textContent).toContain('До 5 аргументов на тест-кейс.')
+    fireEvent.keyDown(help, { key: 'Escape' })
+    expect(form.queryByRole('tooltip')).toBeNull()
     fireEvent.change(form.getByRole('textbox', { name: 'Имя переменной 1' }), { target: { value: ' x ' } })
     fireEvent.change(form.getByRole('textbox', { name: 'Значение переменной 1' }), { target: { value: '1' } })
     const addVariable = form.getByRole('button', { name: 'Добавить переменную' })
@@ -561,7 +731,9 @@ it('сохраняет правки задания и открывает стр�
     fireEvent.click(form.getByRole('button', { name: 'Удалить переменную 4' }))
     fireEvent.click(form.getByRole('button', { name: 'Удалить переменную 3' }))
     expect(form.queryByRole('textbox', { name: 'Имя переменной 3' })).toBeNull()
-    fireEvent.change(form.getByRole('textbox', { name: 'Ожидаемый вывод' }), { target: { value: '3' } })
+    const output = form.getByRole('textbox', { name: 'Ожидаемый вывод' })
+    expect(output.getAttribute('rows')).toBe('1')
+    fireEvent.change(output, { target: { value: '3' } })
     fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
     expect(await screen.findByRole('heading', { name: 'Тест-кейс 1' })).toBeTruthy()
     expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases`, expect.objectContaining({
@@ -575,12 +747,14 @@ it('сохраняет правки задания и открывает стр�
 
 it('проверяет JSON для именованного ввода и принимает обычный многострочный ввод', async () => {
   const taskPath = '/courses/5/lessons/30/contents/7'
+  const cases: TestCaseSet['test_cases'] = []
   const fetcher = setup(`${taskPath}/edit`, (path, options) => {
     if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
-    if (path === `${taskPath}/test_cases`) {
-      if (options.method !== 'POST') return json({ test_cases: [] })
+    if (path === `${taskPath}/test_cases?page=1`) return testCasePage(cases)
+    if (path === `${taskPath}/test_cases` && options.method === 'POST') {
       const { test_cases } = JSON.parse(String(options.body))
-      return json({ test_cases: [{ id: 1, position: 1, ...test_cases[0] }] }, 201)
+      cases.push({ id: 1, position: 1, ...test_cases[0] })
+      return json({ test_cases: cases }, 201)
     }
     return courseSession(path)
   })
@@ -616,14 +790,17 @@ it('проверяет лимит аргументов при загрузке J
   const taskPath = '/courses/5/lessons/30/contents/7'
   const fiveArguments = 'a = 1, b = 2, c = 3, d = [4, 5], e = ' + JSON.stringify({ text: 'цитата ", f = 6' })
   const rawInput = 'строка, a = 1, b = 2, c = 3, d = 4, e = 5, f = 6'
+  let cases: TestCaseSet['test_cases'] = []
   const fetcher = setup(`${taskPath}/edit`, (path, options) => {
     if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
-    if (path === `${taskPath}/test_cases`) {
-      if (options.method !== 'POST') return json({ test_cases: [] })
+    if (path === `${taskPath}/test_cases?page=1`) return testCasePage(cases)
+    if (path === `${taskPath}/test_cases?page=2`) return testCasePage(cases, 2)
+    if (path === `${taskPath}/test_cases` && options.method === 'POST') {
       const { test_cases } = JSON.parse(String(options.body))
-      return json({ test_cases: test_cases.map((testCase: object, index: number) => ({
+      cases = test_cases.map((testCase: object, index: number) => ({
         ...testCase, id: index + 1, position: index + 1,
-      })) }, 201)
+      }))
+      return json({ test_cases: cases }, 201)
     }
     return courseSession(path)
   })
@@ -641,9 +818,170 @@ it('проверяет лимит аргументов при загрузке J
   expect((await screen.findByRole('alert')).textContent).toContain('В тест-кейсе 2 можно указать не более 5')
   expect(fetcher.mock.calls.some(([, options]) => options?.method === 'POST' && options.body)).toBe(false)
 
-  const body = importCases(fiveArguments, rawInput)
-  expect(await screen.findByRole('heading', { name: 'Тест-кейс 2' })).toBeTruthy()
+  const body = importCases(fiveArguments, rawInput, ...Array.from({ length: 49 }, (_, index) => String(index)))
+  expect(await screen.findByRole('heading', { name: 'Тест-кейс 50' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Тест-кейс 51' })).toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: 'Далее →' }))
+  expect(await screen.findByRole('heading', { name: 'Тест-кейс 51' })).toBeTruthy()
   expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases`, expect.objectContaining({ method: 'POST', body }))
+})
+
+it('открывает вторую страницу тест-кейсов по URL и возвращается на первую после повторной загрузки', async () => {
+  const taskPath = '/courses/5/lessons/30/contents/7'
+  const cases = Array.from({ length: 51 }, (_, index) => ({
+    id: index + 1, position: index + 1, input: String(index), output: String(index * 2),
+  }))
+  let pageTwoAttempts = 0
+  let pageTwoSignal: AbortSignal | null | undefined
+  let finishRefresh!: (response: Response) => void
+  setup(`${taskPath}/edit?page=2`, (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === `${taskPath}/test_cases?page=1`) return testCasePage(cases, 1)
+    if (path === `${taskPath}/test_cases?page=2`) {
+      expect(new Headers(options.headers).get('Authorization')).toBe('Bearer course-token')
+      pageTwoSignal = options.signal
+      pageTwoAttempts++
+      if (pageTwoAttempts === 1) return json({ message: 'Сервис недоступен' }, 503)
+      if (pageTwoAttempts === 2) return testCasePage(cases, 2)
+      return new Promise(resolve => { finishRefresh = resolve })
+    }
+    return courseSession(path)
+  })
+
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Сервис недоступен')
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+  expect(await screen.findByRole('heading', { name: 'Тест-кейс 51' })).toHaveProperty('textContent', '51')
+  const pager = within(screen.getByRole('navigation', { name: 'Страницы тест-кейсов' }))
+  expect(pager.getByText('Страница 2 из 2').getAttribute('aria-current')).toBe('page')
+  const previous = pager.getByRole('link', { name: '← Назад' })
+  expect(previous.getAttribute('href')).toBe(`${taskPath}/edit?page=1`)
+  expect(pager.queryByRole('link', { name: 'Далее →' })).toBeNull()
+  fireEvent.click(previous)
+  expect(await screen.findByRole('heading', { name: 'Тест-кейс 1' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Тест-кейс 51' })).toBeNull()
+  expect(pageTwoSignal?.aborted).toBe(true)
+
+  fireEvent.click(screen.getByRole('link', { name: 'Далее →' }))
+  expect(screen.getByRole('heading', { name: 'Тест-кейс 51' })).toBeTruthy()
+  expect(screen.queryByRole('status', { name: 'Загружаем тест-кейсы' })).toBeNull()
+  const edit = screen.getByRole('button', { name: 'Изменить тест-кейс 51' })
+  expect(edit).toHaveProperty('disabled', true)
+  await act(async () => finishRefresh(testCasePage(cases, 2)))
+  expect(edit).toHaveProperty('disabled', false)
+})
+
+it('показывает аргументы построчно и отдельно раскрывает длинные значения и вывод', async () => {
+  const taskPath = '/courses/5/lessons/30/contents/7'
+  const longValue = JSON.stringify({ text: 'цитата ", n = 6 ' + 'длинное значение '.repeat(20) })
+  const output = 'первая строка\nвторая строка'
+  const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+    return this.classList.contains('test-case-value-text') &&
+      (this.textContent?.includes('длинное значение') || this.textContent === output) ? 80 : 0
+  })
+  try {
+    setup(`${taskPath}/edit`, path => {
+      if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+      if (path === `${taskPath}/test_cases?page=1`) return testCasePage([
+        { id: 1, position: 1, input: `items = ${longValue}, limit = 2`, output },
+        { id: 2, position: 2, input: '1\n2', output: '3' },
+      ])
+      return courseSession(path)
+    })
+
+    const value = await screen.findByRole('button', { name: /^items = / })
+    const result = screen.getByRole('button', { name: /^первая строка\s+вторая строка$/ })
+    expect(value.textContent).toBe(`items = ${longValue}`)
+    expect(screen.getByText('limit = 2')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'limit = 2' })).toBeNull()
+    expect(screen.getByText('1 2').textContent).toBe('1\n2')
+
+    expect(value.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(value)
+    expect(value.getAttribute('aria-expanded')).toBe('true')
+    expect(result.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(result)
+    expect(result.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(value)
+    fireEvent.click(result)
+    expect(value.getAttribute('aria-expanded')).toBe('false')
+    expect(result.getAttribute('aria-expanded')).toBe('false')
+  } finally {
+    height.mockRestore()
+  }
+})
+
+it('редактирует сохранённый тест-кейс на месте и сохраняет черновик при ошибке', async () => {
+  const taskPath = '/courses/5/lessons/30/contents/7'
+  let testCase = { id: 12, position: 1, input: 'x=1, items = [2, 3]', output: '3' }
+  let attempts = 0
+  const fetcher = setup(`${taskPath}/edit`, (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === `${taskPath}/test_cases?page=1`) return testCasePage([testCase])
+    if (path === `${taskPath}/test_cases/12` && options.method === 'PATCH') {
+      if (++attempts === 1) return json({ message: 'Не удалось сохранить тест-кейс' }, 503)
+      testCase = { ...testCase, ...JSON.parse(String(options.body)) }
+      return json(testCase)
+    }
+    return courseSession(path)
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Изменить тест-кейс 1' }))
+  const formElement = screen.getByRole('form', { name: 'Редактирование тест-кейса 1' })
+  const form = within(formElement)
+  expect(form.getByRole('textbox', { name: 'Имя переменной 1' })).toHaveProperty('value', 'x')
+  expect(form.getByRole('textbox', { name: 'Значение переменной 2' })).toHaveProperty('value', '[2, 3]')
+  const save = form.getByRole('button', { name: 'Сохранить' })
+  expect(save).toHaveProperty('disabled', true)
+  const output = form.getByRole('textbox', { name: 'Ожидаемый вывод' })
+  fireEvent.change(output, { target: { value: '9' } })
+  fireEvent.click(save)
+  expect(await form.findByRole('alert')).toHaveProperty('textContent', 'Не удалось сохранить тест-кейс')
+  expect(output).toHaveProperty('value', '9')
+  fireEvent.click(save)
+  expect(await screen.findByText('9', { selector: '.test-case-value-text' })).toBeTruthy()
+  expect(screen.queryByRole('form', { name: 'Редактирование тест-кейса 1' })).toBeNull()
+  expect(fetcher).toHaveBeenLastCalledWith(`/api/v1${taskPath}/test_cases?page=1`, expect.anything())
+  expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases/12`, expect.objectContaining({
+    method: 'PATCH', body: JSON.stringify({ output: '9' }),
+    headers: new Headers({ Authorization: 'Bearer course-token', 'Content-Type': 'application/json' }),
+  }))
+  expect(testCase.input).toBe('x=1, items = [2, 3]')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Изменить тест-кейс 1' }))
+  const secondForm = within(screen.getByRole('form', { name: 'Редактирование тест-кейса 1' }))
+  fireEvent.change(secondForm.getByRole('textbox', { name: 'Значение переменной 1' }), { target: { value: '2' } })
+  fireEvent.click(secondForm.getByRole('button', { name: 'Сохранить' }))
+  expect(await screen.findByText('x = 2')).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases/12`, expect.objectContaining({
+    method: 'PATCH', body: JSON.stringify({ input: 'x = 2, items = [2, 3]' }),
+  }))
+})
+
+it('удаляет тест-кейс после подтверждения и перечитывает текущую страницу', async () => {
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.stubGlobal('confirm', confirm)
+  const taskPath = '/courses/5/lessons/30/contents/7'
+  const cases = [{ id: 12, position: 1, input: '1\n2', output: '3' }]
+  const fetcher = setup(`${taskPath}/edit`, (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === `${taskPath}/test_cases?page=1`) return cases.length ? testCasePage(cases)
+      : json({ message: 'Тест-кейсы не найдены' }, 404)
+    if (path === `${taskPath}/test_cases/12` && options.method === 'DELETE') {
+      cases.pop()
+      return new Response(null, { status: 204 })
+    }
+    return courseSession(path)
+  })
+
+  const remove = await screen.findByRole('button', { name: 'Удалить тест-кейс 1' })
+  fireEvent.click(remove)
+  expect(confirm).toHaveBeenCalledWith('Удалить тест-кейс 1?')
+  expect(fetcher.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(false)
+  fireEvent.click(remove)
+  expect(await screen.findByText('Тест-кейсов пока нет.')).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledWith(`/api/v1${taskPath}/test_cases/12`, expect.objectContaining({
+    method: 'DELETE', headers: new Headers({ Authorization: 'Bearer course-token' }),
+  }))
 })
 
 it('проверяет владельца курса при прямом открытии редактора урока', async () => {
@@ -735,17 +1073,78 @@ it.each([200, 404])('при нулевом счётчике учитывает �
   await screen.findAllByText('Закрыт')
   const links = within(screen.getByRole('list')).queryAllByRole('link')
   expect(links).toHaveLength(status === 200 ? 1 : 0)
-  if (status === 200) expect(links[0].getAttribute('href')).toBe('/courses/5/lessons/10')
+  if (status === 200) {
+    expect(links[0].getAttribute('href')).toBe('/courses/5/lessons/10')
+    expect(screen.getByText('Вы записаны')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Записаться' })).toBeNull()
+  } else {
+    expect(screen.getByRole('button', { name: 'Записаться' })).toBeTruthy()
+  }
 })
 
-it('оставляет уроки без ссылок при сбое счётчика и повторяет проверку', async () => {
+it('после записи на курс заменяет кнопку статусом и открывает первый урок', async () => {
+  let attempts = 0
+  const fetcher = setup('/courses/5', (path, options) => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
+    if (path === '/enrollments/5' && options.method === 'POST') {
+      return ++attempts === 1 ? json({ message: 'Не удалось записаться.' }, 503) : json({ id: 8 }, 201)
+    }
+    return courseSession(path)
+  })
+
+  const enroll = await screen.findByRole('button', { name: 'Записаться' })
+  const edit = screen.getByRole('link', { name: 'Редактировать' })
+  expect(edit.previousElementSibling).toBe(enroll)
+  fireEvent.click(enroll)
+  expect(enroll).toHaveProperty('disabled', true)
+  expect(enroll.getAttribute('aria-busy')).toBe('true')
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Не удалось записаться.')
+  fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+  expect(await screen.findByText('Вы записаны')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Записаться' })).toBeNull()
+  expect(screen.getByRole('link', { name: /Свет/ }).getAttribute('href')).toBe('/courses/5/lessons/10')
+  expect(screen.queryByRole('link', { name: /Отражение/ })).toBeNull()
+  const posts = fetcher.mock.calls.filter(([url, options]) => url === '/api/v1/enrollments/5' && options.method === 'POST')
+  expect(posts).toHaveLength(2)
+  expect(posts[1][1].headers).toEqual(new Headers({ Authorization: 'Bearer course-token' }))
+  expect(posts[1][1].body).toBeUndefined()
+})
+
+it('показывает статусы уроков только после загрузки и сохраняет их при возврате на курс', async () => {
+  let finishProgress: ((response: Response) => void) | undefined
+  setup('/courses/5', path => {
+    if (path === '/enrollments/5/total_completed_lessons') {
+      return new Promise<Response>(resolve => { finishProgress = resolve })
+    }
+    if (path === '/courses/5/lessons/20') return json({ ...lessons[2], contents: [] })
+    return courseSession(path)
+  })
+
+  await screen.findByRole('status', { name: 'Проверяем доступ к урокам' })
+  expect(screen.queryByRole('list')).toBeNull()
+  await act(async () => finishProgress?.(json(1)))
+  fireEvent.click(screen.getByRole('link', { name: /Отражение.*Доступен/ }))
+  await screen.findByRole('heading', { name: 'Отражение' })
+
+  finishProgress = undefined
+  fireEvent.click(screen.getByRole('link', { name: '← К курсу' }))
+  expect(screen.getByRole('link', { name: /Свет.*Пройден/ })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /Отражение.*Доступен/ })).toBeTruthy()
+  expect(screen.queryByRole('status', { name: 'Проверяем доступ к урокам' })).toBeNull()
+  await waitFor(() => expect(finishProgress).toBeTypeOf('function'))
+  await act(async () => finishProgress?.(json(2)))
+  expect(screen.getByRole('link', { name: /Отражение.*Пройден/ })).toBeTruthy()
+})
+
+it('скрывает список уроков при сбое счётчика и повторяет проверку', async () => {
   let attempts = 0
   setup('/courses/5', path => {
     if (path === '/enrollments/5/total_completed_lessons') return ++attempts === 1 ? json({}, 503) : json(1)
     return courseSession(path)
   })
   await screen.findByText('Не удалось проверить доступ к урокам.')
-  expect(within(screen.getByRole('list')).queryByRole('link')).toBeNull()
+  expect(screen.queryByRole('list')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
   expect(await screen.findByRole('link', { name: /Отражение/ })).toBeTruthy()
 })
@@ -756,17 +1155,21 @@ it('проверяет доступ при прямом переходе к за
 })
 
 it('показывает материалы по порядку, отмечает урок пройденным и открывает следующий', async () => {
+  let finishSave: ((response: Response) => void) | undefined
   const fetcher = setup('/courses/5/lessons/10', path => {
+    if (path === '/courses/5') return json({ id: 5, title: 'Оптика', author_id: 1 })
     if (path === '/courses/5/lessons/10') return json({
       ...lessons[1],
+      completed: false,
       contents: [
         { id: 7, type: 'python', position: 2, content: 'Выведите число 1.', default_code: 'print(1)' },
         { id: 6, type: 'text', position: 1, content: 'Теория о свете' },
       ],
     })
-    if (path === '/enrollments/5/total_completed_lessons') return json(0)
-    if (path === '/courses/5/lessons/10/completed') return json(null, 201)
-    if (path === '/courses/5/lessons/20') return json({ ...lessons[2], contents: [] })
+    if (path === '/courses/5/lessons/10/completed') {
+      return new Promise<Response>(resolve => { finishSave = resolve })
+    }
+    if (path === '/courses/5/lessons/20') return json({ ...lessons[2], completed: false, contents: [] })
     return courseSession(path)
   })
   const console = await screen.findByRole('figure')
@@ -778,17 +1181,47 @@ it('показывает материалы по порядку, отмечае�
   const task = within(screen.getByRole('dialog', { hidden: true }))
   expect(task.getByText('Выведите число 1.')).toBeTruthy()
   expect(task.getByDisplayValue('print(1)')).toBeTruthy()
-  const next = await screen.findByRole('button', { name: 'Далее →' })
+  const finish = await screen.findByRole('button', { name: 'Завершить урок' })
+  expect(screen.queryByRole('button', { name: 'Редактировать текстовый блок' })).toBeNull()
+  expect(fetcher.mock.calls.some(([url]) => url === '/api/v1/courses/5')).toBe(false)
   expect(screen.queryByRole('link', { name: '← Назад' })).toBeNull()
-  fireEvent.click(next)
+  fireEvent.click(finish)
+  await waitFor(() => expect(finishSave).toBeTypeOf('function'))
+  expect(screen.getByRole('heading', { name: 'Свет' })).toBeTruthy()
+  expect(fetcher.mock.calls.some(([url]) => url === '/api/v1/courses/5/lessons/20')).toBe(false)
+  await act(async () => finishSave?.(json(null, 201)))
   expect(await screen.findByRole('heading', { name: 'Отражение' })).toBeTruthy()
   expect(fetcher).toHaveBeenCalledWith('/api/v1/courses/5/lessons/10/completed', expect.objectContaining({
     method: 'POST',
     headers: new Headers({ Authorization: 'Bearer course-token' }),
   }))
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/completed'))).toHaveLength(1)
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/total_completed_lessons'))).toBe(false)
 })
 
-it('форматирует Markdown только в текстовых блоках урока', async () => {
+it('переходит дальше без отметки, если API вернул уже пройденный урок', async () => {
+  const fetcher = setup('/courses/5/lessons/10', path => {
+    if (path === '/courses/5/lessons/10') return json({ ...lessons[1], completed: true, contents: [] })
+    if (path === '/courses/5/lessons/20') return json({ ...lessons[2], completed: false, contents: [] })
+    return courseSession(path)
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Далее' }))
+  expect(await screen.findByRole('heading', { name: 'Отражение' })).toBeTruthy()
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/completed') || url.endsWith('/total_completed_lessons'))).toBe(false)
+})
+
+it('форматирует Markdown только в текстовых блоках урока и копирует код из консолей', async () => {
+  let resizePreview: () => void = () => {}
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(measure: () => void) { resizePreview = measure }
+    observe() {}
+    disconnect() {}
+  })
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  const code = 'def solve():\n    # Проверка\n    value = "__Свет__"\n\n    print(value)\n    return value'
+  const taskText = '**Решите задачу.**\r\n\r\nif True:'
   setup('/courses/5/lessons/10', path => {
     if (path === '/courses/5/lessons/10') return json({
       ...lessons[1],
@@ -803,7 +1236,8 @@ it('форматирует Markdown только в текстовых блок�
             '- Обычный пункт\n- [x] Пункт с отметкой',
             '> Свет падает на зеркало.',
             '[К каталогу](/)',
-            '```python\nprint("__Свет__")\n```',
+            '```python\n' + code + '\n```',
+            'Вызовите `solve()`.',
             '\\# Строка без заголовка',
             '\\*\\*без жирного\\*\\*',
             '\\_\\_без форматирования\\_\\_',
@@ -814,7 +1248,7 @@ it('форматирует Markdown только в текстовых блок�
             '![Иллюстрация](/favicon.svg)',
           ].join('\n\n'),
         },
-        { id: 7, type: 'python', position: 2, content: '**Решите задачу.**' },
+        { id: 7, type: 'python', position: 2, content: taskText },
       ],
     })
     return courseSession(path)
@@ -830,7 +1264,22 @@ it('форматирует Markdown только в текстовых блок�
   expect(screen.queryByRole('checkbox')).toBeNull()
   expect(screen.getByText('Свет падает на зеркало.').closest('blockquote')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'К каталогу' }).getAttribute('href')).toBe('/')
-  expect(screen.getByText('print("__Свет__")').closest('pre')).toBeTruthy()
+  const [block, inline] = screen.getAllByRole('button', { name: 'Скопировать код' })
+  const codeHeading = screen.getByText('Пример кода', { selector: 'figcaption span' })
+  expect(codeHeading.closest('figure.lesson-console')).toBe(block.closest('figure'))
+  expect(codeHeading.nextElementSibling?.textContent).toBe('Python ⧉')
+  expect(block.querySelector('code')?.textContent).toBe(code)
+  expect(block.querySelector('.python-keyword')?.textContent).toBe('def')
+  expect(Array.from(block.querySelectorAll('[data-line-number]'), line => line.getAttribute('data-line-number')))
+    .toEqual(['1', '2', '3', '4', '5', '6'])
+  expect(inline.closest('p')).toBeTruthy()
+  expect(inline.querySelector('[data-line-number]')).toBeNull()
+  fireEvent.click(screen.getByText('⧉', { selector: 'figcaption span' }))
+  expect(await screen.findByText('Код скопирован в буфер обмена.')).toBeTruthy()
+  expect(writeText).toHaveBeenNthCalledWith(1, code)
+  fireEvent.keyDown(inline, { key: 'Enter' })
+  expect(writeText).toHaveBeenNthCalledWith(2, 'solve()')
+  await waitFor(() => expect(screen.getAllByText('Код скопирован в буфер обмена.')).toHaveLength(2))
   expect(screen.getByText('# Строка без заголовка').tagName).toBe('P')
   expect(screen.getByText('**без жирного**').tagName).toBe('P')
   expect(screen.getByText('__без форматирования__').tagName).toBe('P')
@@ -839,7 +1288,17 @@ it('форматирует Markdown только в текстовых блок�
   expect(screen.getByText('Обратная косая черта: \\').tagName).toBe('P')
   expect(screen.getByText('Это обычный текст.').querySelector('mark')).toBeNull()
   expect(screen.queryByRole('img', { name: 'Иллюстрация' })).toBeNull()
-  expect(within(screen.getByRole('figure')).getByText('**Решите задачу.**')).toBeTruthy()
+  const task = screen.getByRole('figure', { name: 'Задание на Python' })
+  const source = task.querySelector<HTMLSpanElement>('.lesson-console-source')!
+  const gutter = task.querySelector('.lesson-code-line-numbers')
+  expect(source.textContent).toBe('**Решите задачу.**\n\nif True:')
+  expect(gutter?.textContent).toBe('1\n2\n3')
+  source.style.lineHeight = '24px'
+  const bounds = source.getBoundingClientRect()
+  vi.spyOn(source, 'getBoundingClientRect').mockReturnValue({ ...bounds, height: 120 })
+  act(resizePreview)
+  expect(gutter?.textContent).toBe('1\n2\n3\n4\n5')
+  expect(task.querySelector('.lesson-syntax')).toBeNull()
 })
 
 it('возвращается к ближайшему предыдущему уроку без отметки о прохождении', async () => {
@@ -858,8 +1317,7 @@ it('возвращается к ближайшему предыдущему ур
 it('остаётся на уроке при сбое, а после сохранения последнего урока возвращает к курсу', async () => {
   let saves = 0
   setup('/courses/5/lessons/30', path => {
-    if (path === '/courses/5/lessons/30') return json({ ...lessons[0], contents: [] })
-    if (path === '/enrollments/5/total_completed_lessons') return json(saves === 2 ? 3 : 2)
+    if (path === '/courses/5/lessons/30') return json({ ...lessons[0], completed: false, contents: [] })
     if (path === '/courses/5/lessons/30/completed') return ++saves === 1 ? json({}, 503) : json(null, 201)
     return courseSession(path)
   })
@@ -868,6 +1326,9 @@ it('остаётся на уроке при сбое, а после сохран
   expect(await screen.findByText('Не удалось завершить урок. Попробуйте ещё раз.')).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Линзы' })).toBeTruthy()
   fireEvent.click(finish)
+  const backToCourse = await screen.findByRole('button', { name: 'К курсу' })
+  expect(screen.getByRole('heading', { name: 'Линзы' })).toBeTruthy()
+  fireEvent.click(backToCourse)
   expect(await screen.findByRole('heading', { name: 'Оптика' })).toBeTruthy()
 })
 
@@ -957,7 +1418,7 @@ it('сохраняет уведомление при переходе и нач�
 it('оставляет каталог доступным во время восстановления и после ошибки сети', async () => {
   let reject!: (reason: Error) => void
   let attempts = 0
-  setup('/', path => {
+  setup('/courses', path => {
     if (path === '/auth/refresh') return ++attempts === 1 ? new Promise<Response>((_, fail) => { reject = fail }) : json({}, 401)
   })
   await screen.findByText('Курсов пока нет.')
@@ -966,6 +1427,56 @@ it('оставляет каталог доступным во время вос�
   expect(await screen.findByRole('alert')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
   expect(await screen.findByRole('link', { name: 'Регистрация' })).toBeTruthy()
+})
+
+it('показывает сохранённый навбар при перезагрузке и очищает его после отказа в восстановлении', async () => {
+  setup('/', courseSession)
+  await screen.findByRole('link', { name: 'Профиль' })
+  cleanup()
+
+  let reject!: (error: Error) => void
+  let attempts = 0
+  setup('/courses/new', path => {
+    if (path === '/auth/refresh') {
+      return ++attempts === 1 ? new Promise<Response>((_, fail) => { reject = fail }) : json({}, 401)
+    }
+  })
+
+  expect(screen.getByRole('link', { name: 'Профиль' }).getAttribute('href')).toBe('/profile/1')
+  expect(screen.queryByRole('status', { name: 'Проверяем вход' })).toBeNull()
+  expect(screen.queryByRole('form', { name: 'Создание курса' })).toBeNull()
+  reject(new Error('Сеть недоступна'))
+  await screen.findByText('Не удалось проверить вход.')
+  expect(screen.getByRole('link', { name: 'Профиль' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+  expect(await screen.findByRole('link', { name: 'Регистрация' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Профиль' })).toBeNull()
+  cleanup()
+  setup('/', path => path === '/auth/refresh' ? new Promise<Response>(() => {}) : undefined)
+  expect(screen.queryByRole('link', { name: 'Профиль' })).toBeNull()
+  expect(screen.getByRole('status', { name: 'Проверяем вход' })).toBeTruthy()
+})
+
+it('переключает навбар в гостевой режим после повторного 401 от защищённого запроса', async () => {
+  let refreshes = 0
+  let finishRequest: ((response: Response) => void) | undefined
+  setup('/courses/5', (path, options) => {
+    if (path === '/auth/refresh') return json({ access_token: String(++refreshes) })
+    if (path === '/enrollments/5/total_completed_lessons') {
+      if (new Headers(options.headers).get('Authorization') === 'Bearer 1') return json({}, 401)
+      return new Promise<Response>(resolve => { finishRequest = resolve })
+    }
+    return courseSession(path)
+  })
+
+  await screen.findByRole('link', { name: 'Профиль' })
+  expect(screen.queryByRole('link', { name: 'Регистрация' })).toBeNull()
+  await waitFor(() => expect(finishRequest).toBeTypeOf('function'))
+  await act(async () => finishRequest?.(json({}, 401)))
+  expect(screen.getByRole('link', { name: 'Регистрация' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Профиль' })).toBeNull()
+  expect(refreshes).toBe(2)
 })
 
 it('один раз обновляет токен после 401 и сохраняет доступ к профилю при сбое выхода', async () => {
@@ -981,7 +1492,8 @@ it('один раз обновляет токен после 401 и сохран
   expect(await screen.findByText('Не удалось выйти.')).toBeTruthy()
   const profile = screen.getByRole('link', { name: 'Профиль' })
   expect(profile.getAttribute('href')).toBe('/profile/2')
-  expect(screen.getByRole('link', { name: 'Создать курс' }).nextElementSibling).toBe(profile)
+  const navbar = within(screen.getByRole('navigation', { name: 'Основная навигация' }))
+  expect(navbar.getByRole('link', { name: 'Создать курс' }).nextElementSibling).toBe(profile)
   expect(profile.nextElementSibling).toBe(screen.getByRole('button', { name: 'Выйти' }))
   fireEvent.click(profile)
   fireEvent.click(screen.getByRole('button', { name: 'Выйти' }))

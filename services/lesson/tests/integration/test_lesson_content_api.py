@@ -217,7 +217,7 @@ class TestLessonContentAPI:
         response = await client.post(path, json=data)
         assert response.status_code == 201
 
-        for suffix in ('', '/preview'):
+        for suffix in ('', '/all', '/preview'):
             valid = await client.get(f'{path}{suffix}')
             assert valid.status_code == 200
             assert valid.json()['test_cases'][0]['output'] == '2'
@@ -226,7 +226,12 @@ class TestLessonContentAPI:
                 wrong = f'{self.get_api_path(course_id, lesson_id)}/{content.id}/test_cases{suffix}'
                 assert (await client.get(wrong)).status_code == 404
 
-        runner_suffix = f'/contents/{content.id}/test_cases/test_cases_for_runner'
+        page = await client.get(path, params={'page': 2})
+        assert page.status_code == 200
+        assert page.json() == {'test_cases': [], 'page': 2, 'pages': 1, 'limit': 50, 'total': 1}
+        assert (await client.get(path, params={'page': 0})).status_code == 422
+
+        runner_suffix = f'/contents/{content.id}/test_cases/all'
         runner_path = f'/api/v1/lessons/{first.id}{runner_suffix}'
         response = await client.get(runner_path)
         assert response.status_code == 200

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage, post } from '../../shared/api/client'
 import type { SessionRequest } from '../auth/AuthProvider'
+import { useInvalidateResource } from '../courses/useResource'
 import type { Submission } from './LessonAttempts'
 import { submissionsPath } from './submissionsPath'
 
@@ -14,6 +15,7 @@ type RunState =
 
 export function useLessonRun(courseId: string, lessonId: number, contentId: number, request: SessionRequest, open: boolean) {
   const path = submissionsPath(courseId, lessonId, contentId)
+  const invalidate = useInvalidateResource()
   const [state, setState] = useState<RunState>({ status: 'idle' })
   const [attemptsRevision, setAttemptsRevision] = useState(0)
   const sending = useRef<AbortController | null>(null)
@@ -33,6 +35,8 @@ export function useLessonRun(courseId: string, lessonId: number, contentId: numb
 
         if (current.status === 'running') setState({ status: 'checking', submission: current })
         else {
+          invalidate(`${path}/${current.id}`, request)
+          invalidate(`${path}/preview`, request)
           setState({ status: 'complete', submission: current })
           setAttemptsRevision(revision => revision + 1)
         }
@@ -45,7 +49,7 @@ export function useLessonRun(courseId: string, lessonId: number, contentId: numb
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [open, path, request, state])
+  }, [open, path, request, state, invalidate])
 
   async function run(code: string) {
     if (pending || sending.current || !code.trim()) return
@@ -60,6 +64,7 @@ export function useLessonRun(courseId: string, lessonId: number, contentId: numb
       )
       if (controller.signal.aborted) return
 
+      invalidate(`${path}/preview`, request)
       setState({ status: submission.status === 'running' ? 'checking' : 'complete', submission })
       setAttemptsRevision(revision => revision + 1)
     } catch (error) {

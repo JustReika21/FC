@@ -6,6 +6,8 @@ import { LessonCopyEditor } from './LessonCopyEditor'
 import type { LessonContent } from './LessonMarkdown'
 import { LessonTask } from './LessonTask'
 import { lessonContentLengthLimit, lessonContentPositionLimit } from './lessonLimits'
+import { LoadingButtonLabel } from '../../shared/ui/LoadingRing'
+import { useInvalidateResource } from '../courses/useResource'
 
 const contentTypeOptions = [
   { value: 'text', label: 'Текст' },
@@ -14,14 +16,16 @@ const contentTypeOptions = [
 
 type Draft = { type: (typeof contentTypeOptions)[number]['value']; content: string; defaultCode: string }
 
-export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, request }: {
+export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, request, disabled }: {
   initialBlocks: LessonContent[]
   path: string
   courseId: string
   lessonId: number
   request: SessionRequest
+  disabled?: boolean
 }) {
   const showToast = useToast()
+  const invalidate = useInvalidateResource()
   const [blocks, setBlocks] = useState(initialBlocks)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [pending, setPending] = useState(false)
@@ -72,6 +76,7 @@ export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, r
         signal: controller.signal,
       })
       if (controller.signal.aborted) return
+      invalidate(path, request)
       const position = Math.min(lessonContentPositionLimit, (sortedBlocks.at(-1)?.position ?? 0) + 1)
       setBlocks(current => [...current, { id, ...data, position }])
       showToast('Блок добавлен.')
@@ -88,10 +93,11 @@ export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, r
     {sortedBlocks.length === 0 && <p className="lesson-empty">В этом уроке пока нет материалов.</p>}
     {sortedBlocks.map(block => block.type === 'text'
       ? <div key={block.id} className="glass-card">
-        <LessonCopyEditor field="content" initialValue={block.content} path={`${path}/contents/${block.id}`} request={request} />
+        <LessonCopyEditor field="content" initialValue={block.content} path={`${path}/contents/${block.id}`} request={request}
+          disabled={disabled} />
       </div>
       : <LessonTask key={block.id} courseId={courseId} lessonId={lessonId} contentId={block.id} request={request}
-        language={block.type === 'python' ? 'Python' : 'Java'} content={block.content} starterCode={block.default_code}
+        language={block.type === 'python' ? 'Python' : 'Java'} content={block.content} starterCode={block.default_code} disabled={disabled}
         onTaskSaved={saved => setBlocks(current => current.map(item => item.id === block.id ? { ...item, ...saved } : item))} />)}
     {draft
       ? <form className="glass-card lesson-content-form" aria-label="Создание контента" onSubmit={save}>
@@ -133,12 +139,14 @@ export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, r
         </div>
         {error && <p className="form-message" role="alert">{error}</p>}
         <div className="lesson-content-actions">
-          <button type="submit" disabled={pending || !canSave}>{pending ? 'Сохраняем…' : 'Сохранить'}</button>
+          <button type="submit" disabled={pending || !canSave} aria-busy={pending}>
+            <LoadingButtonLabel pending={pending}>Сохранить</LoadingButtonLabel>
+          </button>
           <button type="button" disabled={pending} onClick={closeForm}>Отмена</button>
         </div>
       </form>
       : <button className="glass-button lesson-content-add" type="button" ref={focusAddButton}
-        aria-label="Добавить контент" onClick={openForm}>
+        aria-label="Добавить контент" disabled={disabled} onClick={openForm}>
         <span className="lesson-content-plus" aria-hidden="true" />
       </button>}
   </section>

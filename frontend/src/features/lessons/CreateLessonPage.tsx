@@ -6,9 +6,10 @@ import type { SessionRequest } from '../auth/AuthProvider'
 import { CourseFieldHelp } from '../courses/CourseFieldHelp'
 import { courseLessonLimit } from '../courses/courseLimits'
 import { OwnedCoursePage } from '../courses/OwnedCoursePage'
-import { useResource } from '../courses/useResource'
+import { useResource, useInvalidateResource } from '../courses/useResource'
 import type { LessonPreview } from './CourseLessons'
 import { lessonTitleLimit } from './lessonLimits'
+import { LoadingButtonLabel, LoadingRing } from '../../shared/ui/LoadingRing'
 
 export function CreateLessonPage() {
   return <OwnedCoursePage mode="new-lesson">{(_, courseId, request) =>
@@ -19,7 +20,8 @@ export function CreateLessonPage() {
 function CreateLessonForm({ courseId, request }: { courseId: string; request: SessionRequest }) {
   const navigate = useNavigate()
   const showToast = useToast()
-  const { result, retry } = useResource<LessonPreview[]>(`/courses/${courseId}/lessons`)
+  const { result, refreshing, retry } = useResource<LessonPreview[]>(`/courses/${courseId}/lessons`)
+  const invalidate = useInvalidateResource()
   const [titleInput, setTitleInput] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -27,7 +29,7 @@ function CreateLessonForm({ courseId, request }: { courseId: string; request: Se
   const title = titleInput.trim()
   const length = Array.from(title).length
   const limitReached = result.status === 'success' && result.data.length >= courseLessonLimit
-  const canCreate = result.status === 'success' && !limitReached
+  const canCreate = result.status === 'success' && !refreshing && !limitReached
 
   useEffect(() => () => inFlight.current?.abort(), [])
 
@@ -51,7 +53,9 @@ function CreateLessonForm({ courseId, request }: { courseId: string; request: Se
       })
       if (controller.signal.aborted) return
       showToast('Урок создан.')
-      navigate(`/courses/${courseId}/edit/`, { replace: true })
+      invalidate(`/courses/${courseId}/lessons`)
+      invalidate(`/courses/${courseId}`)
+      navigate(`/courses/${courseId}/edit`, { replace: true })
     } catch (cause) {
       if (!controller.signal.aborted) setError(errorMessage(cause))
     } finally {
@@ -78,14 +82,14 @@ function CreateLessonForm({ courseId, request }: { courseId: string; request: Se
       </div>
     </div>
     <div className="course-form-actions">
-      {result.status === 'loading' && <p className="loading" role="status">Загружаем уроки…</p>}
+      {result.status === 'loading' && <LoadingRing label="Загружаем уроки" />}
       {result.status === 'error' && <div className="notice">
         <p role="alert">Не удалось загрузить уроки.</p><button type="button" onClick={retry}>Повторить</button>
       </div>}
       {limitReached && <p role="status">Достигнут лимит уроков ({courseLessonLimit}).</p>}
       {error && <p className="form-message" role="alert">{error}</p>}
-      <button className="glass-button course-submit" type="submit" disabled={!canCreate || pending}>
-        {pending ? 'Создаём урок…' : 'Создать урок'} <span aria-hidden="true">→</span>
+      <button className="glass-button course-submit" type="submit" disabled={!canCreate || pending} aria-busy={pending}>
+        <LoadingButtonLabel pending={pending}>Создать урок <span className="course-submit-arrow" aria-hidden="true">→</span></LoadingButtonLabel>
       </button>
     </div>
   </form>

@@ -1,8 +1,11 @@
-from sqlalchemy import select, update, case
+from sqlalchemy import select, update, case, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lesson.database.models import Lesson, LessonContent, LessonTestCase
 from lesson.schemas.schemas import LessonTestCaseCreate, LessonTestCaseWrite
+
+
+TEST_CASES_PER_PAGE = 50
 
 
 class LessonTestCaseRepository:
@@ -43,6 +46,28 @@ class LessonTestCaseRepository:
             select(LessonTestCase)
             .where(LessonTestCase.lesson_content_id == lesson_content_id)
             .order_by(LessonTestCase.position)
+        )
+        return list((await self.db.scalars(stmt)).all())
+
+    async def total_test_cases(self, lesson_content_id: int) -> int:
+        stmt = (
+            select(func.count(LessonTestCase.id))
+            .select_from(LessonTestCase)
+            .where(LessonTestCase.lesson_content_id == lesson_content_id)
+        )
+        return await self.db.scalar(stmt)
+
+    async def list_cases_page_for_content(
+        self,
+        lesson_content_id: int,
+        page: int,
+    ) -> list[LessonTestCase]:
+        stmt = (
+            select(LessonTestCase)
+            .where(LessonTestCase.lesson_content_id == lesson_content_id)
+            .order_by(LessonTestCase.position, LessonTestCase.id)
+            .offset((page - 1) * TEST_CASES_PER_PAGE)
+            .limit(TEST_CASES_PER_PAGE)
         )
         return list((await self.db.scalars(stmt)).all())
 

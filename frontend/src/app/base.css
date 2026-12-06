@@ -133,6 +133,10 @@ main.container { padding-block: clamp(.75rem, 1.5vw, 1.5rem) 4rem; }
   font-weight: 710;
   letter-spacing: -.04em;
 }
+.bar-inner .glass-button[aria-current="page"]::before {
+  opacity: 1;
+  transform: none;
+}
 .brand img { display: block; width: 1.8rem; height: auto; }
 .actions {
   min-width: 0;

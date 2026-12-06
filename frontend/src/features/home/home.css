@@ -1,0 +1,108 @@
+main.home-page {
+  padding-block-start: clamp(1.125rem, 3vw, 2.5rem);
+}
+
+.home-intro {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.5rem, 4vw, 3rem);
+  margin-block-end: clamp(1.5rem, 4vw, 2.75rem);
+  padding: clamp(.25rem, 1.5vw, .75rem) clamp(0rem, 2vw, 1.5rem);
+}
+
+.home-brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(.75rem, 2vw, 1.25rem);
+}
+
+.home-brand-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: clamp(3.5rem, 7vw, 5rem);
+  aspect-ratio: 1;
+  padding: .6rem;
+  border-radius: 30%;
+  background: linear-gradient(145deg, #fff4dc, #f8c58d);
+  box-shadow: var(--panel-shadow), 0 .45rem .9rem -.6rem rgb(128 80 20 / 45%);
+}
+
+.home-brand-mark img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.home-brand h1 {
+  font-size: clamp(2.75rem, 2rem + 3.2vw, 4.5rem);
+  font-weight: 740;
+  line-height: .9;
+  letter-spacing: -.025em;
+}
+
+.home-description {
+  max-inline-size: 46ch;
+  padding-inline-start: clamp(1.25rem, 3vw, 2.5rem);
+  border-inline-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: clamp(1rem, .875rem + .45vw, 1.125rem);
+}
+
+.home-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(.85rem, 2.5vw, 1.5rem);
+}
+
+.home-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: clamp(1.25rem, 3vw, 1.875rem);
+  background: linear-gradient(150deg, rgb(255 251 240 / 75%), rgb(255 241 216 / 25%));
+  box-shadow: var(--panel-shadow), 0 .85rem 1.5rem -1.15rem rgb(105 59 19 / 36%);
+}
+
+.home-detail:first-child {
+  background:
+    radial-gradient(ellipse at 100% 0, rgb(251 185 115 / 47%), transparent 72%),
+    linear-gradient(150deg, rgb(255 250 235 / 84%), rgb(255 232 193 / 36%));
+}
+
+.home-detail h2 {
+  margin-block-end: .65rem;
+  font-size: clamp(1.3rem, 1rem + 1vw, 1.75rem);
+  text-align: start;
+  text-wrap: wrap;
+}
+
+.home-detail p {
+  max-inline-size: 43ch;
+  margin-block-end: clamp(1.25rem, 3vw, 1.75rem);
+  color: var(--muted);
+}
+
+.home-detail-actions {
+  align-self: stretch;
+  margin-block-start: auto;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid rgb(128 80 20 / 16%);
+}
+
+@media (max-width: 40rem) {
+  .home-intro {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .9rem;
+    padding-inline: 0;
+  }
+
+  .home-description {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+
+  .home-details-grid { grid-template-columns: minmax(0, 1fr); }
+}

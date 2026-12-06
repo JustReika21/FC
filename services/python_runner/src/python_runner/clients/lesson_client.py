@@ -24,6 +24,6 @@ class LessonClient:
     async def get_lesson_test_cases(self, lesson_id: int, lesson_content_id: int) -> list:
         response = await self._request(
             'get',
-            f'{self.base_url}/{lesson_id}/contents/{lesson_content_id}/test_cases/test_cases_for_runner',
+            f'{self.base_url}/{lesson_id}/contents/{lesson_content_id}/test_cases/all',
         )
         return response.json()['test_cases']

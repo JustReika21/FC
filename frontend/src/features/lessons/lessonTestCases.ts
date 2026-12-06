@@ -1,11 +1,13 @@
 export type TestCaseWrite = { input: string; output: string }
-export type TestCaseSet = { test_cases: (TestCaseWrite & { id: number; position: number })[] }
+export type TestCase = TestCaseWrite & { id: number; position: number }
+export type TestCaseSet = { test_cases: TestCase[] }
+export type PaginatedTestCaseSet = TestCaseSet & { total: number; page: number; limit: number; pages: number }
 export type TestCaseVariable = { name: string; value: string }
 export const MAX_TEST_CASE_ARGUMENTS = 5
 
 const pythonIdentifier = /^[_\p{XID_Start}][_\p{XID_Continue}]*$/u
 // eslint-disable-next-line no-control-regex -- В Python \s также включает разделители U+001C–U+001F.
-const argumentAssignment = /(?:^|,)[\p{White_Space}\u001c-\u001f]*[_\p{XID_Start}][_\p{XID_Continue}]*[\p{White_Space}\u001c-\u001f]*=(?!=)/gu
+const argumentToken = /"(?:\\[\s\S]|[^"\\])*"|(?:^|,)[\p{White_Space}\u001c-\u001f]*([_\p{XID_Start}][_\p{XID_Continue}]*)[\p{White_Space}\u001c-\u001f]*=(?!=)/gu
 const pythonKeywords = new Set([
   'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del',
   'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal',
@@ -20,17 +22,41 @@ function checkJson(value: string, message: string) {
   }
 }
 
-function exceedsArgumentLimit(input: string): boolean {
-  // В JSON знак «=» может встретиться только внутри строки.
-  const withoutStrings = input.replace(/"(?:\\[\s\S]|[^"\\])*"/g, '""')
-  const assignments = withoutStrings.matchAll(argumentAssignment)
-  let count = 0
-  for (const assignment of assignments) {
-    if (count === 0 && assignment.index !== 0) return false
-    count += 1
-    if (count > MAX_TEST_CASE_ARGUMENTS) return true
+export function checkTestCaseOutput(output: string) {
+  checkJson(output, 'Укажите ожидаемый вывод в формате JSON.')
+}
+
+function* findAssignments(input: string) {
+  // В значениях JSON знак «=» встречается только внутри строк, которые пропускает первый вариант шаблона.
+  let first = true
+  for (const match of input.matchAll(argumentToken)) {
+    const name = match[1]
+    if (!name) continue
+    if (first && match.index !== 0) return
+    first = false
+    yield { name, start: match.index, valueStart: match.index + match[0].length }
   }
-  return false
+}
+
+export function readTestCaseVariables(input: string): TestCaseVariable[] {
+  const assignments = [...findAssignments(input)]
+  try {
+    return assignments.map(({ name, valueStart }, index) => {
+      const value = input.slice(valueStart, assignments[index + 1]?.start).trim()
+      JSON.parse(value)
+      return { name, value }
+    })
+  } catch {
+    return []
+  }
+}
+
+function exceedsArgumentLimit(input: string): boolean {
+  const assignments = findAssignments(input)
+  for (let count = 0; count <= MAX_TEST_CASE_ARGUMENTS; count += 1) {
+    if (assignments.next().done) return false
+  }
+  return true
 }
 
 export function writeTestCase(variables: TestCaseVariable[], output: string): TestCaseWrite {
@@ -53,7 +79,7 @@ export function writeTestCase(variables: TestCaseVariable[], output: string): Te
     checkJson(argument, `Укажите значение переменной «${identifier}» в формате JSON.`)
     return `${identifier} = ${argument}`
   })
-  checkJson(output, 'Укажите ожидаемый вывод в формате JSON.')
+  checkTestCaseOutput(output)
   return { input: assignments.join(', '), output }
 }
 

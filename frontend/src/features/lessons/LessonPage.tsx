@@ -3,10 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, post } from '../../shared/api/client'
 import { useToast } from '../../shared/toast/useToast'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
-import { useResource } from '../courses/useResource'
+import { useResource, useInvalidateResource } from '../courses/useResource'
 import type { LessonPreview } from './CourseLessons'
 import { LessonMarkdown, type Lesson, type LessonContent } from './LessonMarkdown'
 import { LessonTask } from './LessonTask'
+import { LoadingButtonLabel, LoadingRing } from '../../shared/ui/LoadingRing'
 
 function LessonBlock({ block, courseId, lessonId, request }: { block: LessonContent; courseId: string; lessonId: number; request: SessionRequest }) {
   if (block.type === 'text') return block.content.trim()
@@ -20,13 +21,17 @@ function LessonNavigation({ courseId, lesson, request }: { courseId: string; les
   const coursePath = `/courses/${courseId}`
   const { result, retry } = useResource<LessonPreview[]>(`${coursePath}/lessons`)
   const navigate = useNavigate()
+  const { session } = useAuth()
+  const invalidate = useInvalidateResource()
   const showToast = useToast()
+  const [saved, setSaved] = useState(false)
+  const completed = lesson.completed || saved
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
   const inFlight = useRef<AbortController | null>(null)
   useEffect(() => () => { inFlight.current?.abort() }, [])
 
-  if (result.status === 'loading') return <p className="loading" role="status">Загружаем список уроков…</p>
+  if (result.status === 'loading') return <LoadingRing label="Загружаем список уроков" />
   if (result.status === 'error') return <div className="lesson-feedback">
     <p role="alert">Не удалось загрузить список уроков.</p><button onClick={retry}>Повторить</button>
   </div>
@@ -34,37 +39,49 @@ function LessonNavigation({ courseId, lesson, request }: { courseId: string; les
   const lessons = [...result.data].sort((a, b) => a.position - b.position)
   const previous = lessons.filter(item => item.position < lesson.position).at(-1)
   const next = lessons.find(item => item.position > lesson.position)
-  const nextPath = next ? `${coursePath}/lessons/${next.id}` : coursePath
+  const nextPath = next ? `${coursePath}/lessons/${next.id}` : null
+  const completedLabel = nextPath ? 'Далее' : 'К курсу'
 
-  async function advance() {
+  function navigateForward(path: string) {
+    document.documentElement.scrollTop = 0
+    navigate(path)
+  }
+
+  async function handlePrimaryAction() {
     if (inFlight.current) return
+    if (completed) {
+      navigateForward(nextPath ?? coursePath)
+      return
+    }
+
     const controller = new AbortController()
     inFlight.current = controller
     setPending(true)
     setError(false)
-    const options = { signal: controller.signal }
-    const countPath = `/enrollments/${courseId}/total_completed_lessons`
-    const isCompleted = (count: number) => count > 0 && lesson.position <= count
+    const { signal } = controller
+    const lessonPath = `${coursePath}/lessons/${lesson.id}`
     try {
-      if (!isCompleted(await request<number>(countPath, options))) {
-        try {
-          await request(`${coursePath}/lessons/${lesson.id}/completed`, { ...post(), ...options })
-          if (!controller.signal.aborted) showToast('Урок пройден.')
-        } catch (cause) {
-          // При повторной отметке сервер возвращает 400. Сверяем прогресс перед переходом.
-          if (!(cause instanceof ApiError && cause.status === 400)) throw cause
-          if (!isCompleted(await request<number>(countPath, options))) throw cause
-        }
+      try {
+        await request<null>(`${lessonPath}/completed`, { ...post(), signal })
+        if (!signal.aborted) showToast('Урок пройден.')
+      } catch (cause) {
+        // Если урок завершили в другой вкладке, сервер может вернуть 400.
+        if (signal.aborted || !(cause instanceof ApiError && cause.status === 400)) throw cause
+        const current = await request<Lesson>(lessonPath, { signal })
+        if (!current.completed) throw cause
       }
-      if (!controller.signal.aborted) {
-        document.documentElement.scrollTop = 0
-        navigate(nextPath)
+      if (!signal.aborted) {
+        invalidate(lessonPath, request)
+        invalidate(`/enrollments/${courseId}`, request)
+        if (session.status === 'authenticated') invalidate(`/enrollments/${session.userId}`)
+        if (nextPath) navigateForward(nextPath)
+        else setSaved(true)
       }
     } catch {
-      if (!controller.signal.aborted) setError(true)
+      if (!signal.aborted) setError(true)
     } finally {
       inFlight.current = null
-      if (!controller.signal.aborted) setPending(false)
+      if (!signal.aborted) setPending(false)
     }
   }
 
@@ -74,13 +91,18 @@ function LessonNavigation({ courseId, lesson, request }: { courseId: string; les
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) document.documentElement.scrollTop = 0
       }}>← Назад</Link>}
     {error && <p role="alert">Не удалось завершить урок. Попробуйте ещё раз.</p>}
-    <button type="button" disabled={pending} onClick={advance}>{pending ? 'Сохраняем…' : next ? 'Далее →' : 'Завершить урок'}</button>
+    <button type="button" disabled={pending} aria-busy={pending} onClick={handlePrimaryAction}>
+      <LoadingButtonLabel pending={pending}>
+        {completed ? completedLabel : 'Завершить урок'}
+        <span aria-hidden="true">→</span>
+      </LoadingButtonLabel>
+    </button>
   </div>
 }
 
 function LessonView({ courseId, lessonId, request }: { courseId: string; lessonId: string; request: SessionRequest }) {
   const { result, retry } = useResource<Lesson>(`/courses/${courseId}/lessons/${lessonId}`, request)
-  if (result.status === 'loading') return <p className="loading" role="status">Загружаем урок…</p>
+  if (result.status === 'loading') return <LoadingRing label="Загружаем урок" size="page" />
   if (result.status === 'error') {
     if (result.error instanceof ApiError) {
       if (result.error.status === 403) return <h1>Урок недоступен</h1>
@@ -106,9 +128,9 @@ export function LessonPage() {
   const { session } = useAuth()
   const validCourse = /^\d+$/.test(courseId)
   return <main className="container"><article className="course-panel">
-    <Link className="glass-button back" to={validCourse ? `/courses/${courseId}` : '/'}>{validCourse ? '← К курсу' : '← К каталогу'}</Link>
+    <Link className="glass-button back" to={validCourse ? `/courses/${courseId}` : '/courses'}>{validCourse ? '← К курсу' : '← К каталогу'}</Link>
     {!validCourse || !/^\d+$/.test(lessonId) ? <h1>Урок не найден</h1> : <>
-      {session.status === 'loading' && <p className="loading" role="status">Проверяем доступ к уроку…</p>}
+      {session.status === 'loading' && <LoadingRing label="Проверяем доступ к уроку" size="page" />}
       {session.status === 'error' && <p role="alert">Не удалось проверить доступ к уроку.</p>}
       {session.status === 'guest' && <><h1>Урок недоступен</h1><p><Link to="/login">Войдите</Link>, чтобы открыть урок.</p></>}
       {session.status === 'authenticated' && <LessonView key={`${session.userId}/${courseId}/${lessonId}`} courseId={courseId} lessonId={lessonId} request={session.request} />}

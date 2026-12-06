@@ -2,6 +2,7 @@
 @import './base.css';
 @import './ui.css';
 @import '../shared/toast/toast.css';
+@import '../features/home/home.css';
 @import '../features/courses/course.css';
 @import '../features/lessons/lesson.css';
 @import '../features/auth/auth.css';

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { errorMessage, post, request } from '../../shared/api/client'
 import { useToast } from '../../shared/toast/useToast'
 import { useAuth } from './AuthProvider'
+import { LoadingButtonLabel } from '../../shared/ui/LoadingRing'
 
 export function AuthForm({ register = false }: { register?: boolean }) {
   const { state } = useLocation()
@@ -30,7 +31,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
       } else {
         await login(credentials)
         showToast('Вы вошли в аккаунт.')
-        navigate('/', { replace: true })
+        navigate('/courses', { replace: true })
       }
     } catch (cause) {
       setError(errorMessage(cause))
@@ -40,7 +41,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
   }
 
   return <main className="container account-page">
-    <Link className="glass-button back" to="/">← К каталогу</Link>
+    <Link className="glass-button back" to="/courses">← К каталогу</Link>
     <section className="glass-card form-panel" aria-labelledby="account-title">
       <h1 id="account-title">{title}</h1>
       <form onSubmit={submit}>
@@ -48,7 +49,9 @@ export function AuthForm({ register = false }: { register?: boolean }) {
         {register && <label>Имя пользователя<input className="field" required autoComplete="username" minLength={2} maxLength={64} value={username} onChange={e => setUsername(e.target.value)} /></label>}
         <label>Пароль<input className="field" required type="password" autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} /></label>
         {error && <p className="form-message" role="alert">{error}</p>}
-        <button type="submit" disabled={pending || session.status === 'loading'}>{register ? 'Зарегистрироваться' : 'Войти'}</button>
+        <button type="submit" disabled={pending || session.status === 'loading'} aria-busy={pending}>
+          <LoadingButtonLabel pending={pending}>{register ? 'Зарегистрироваться' : 'Войти'}</LoadingButtonLabel>
+        </button>
       </form>
       <div className="form-footer"><Link to={register ? '/login' : '/register'}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</Link></div>
     </section>

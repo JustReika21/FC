@@ -7,10 +7,13 @@ import { CourseCoverField, type CourseCoverSelection } from './CourseCoverField'
 import { CourseFieldHelp } from './CourseFieldHelp'
 import { makeCoverFile } from './courseCover'
 import { courseTitleLimit as titleLimit, courseDescriptionLimit as descriptionLimit } from './courseLimits'
+import { LoadingButtonLabel, LoadingRing } from '../../shared/ui/LoadingRing'
+import { useInvalidateResource } from './useResource'
 
 function CreateCourseForm({ request }: { request: SessionRequest }) {
   const navigate = useNavigate()
   const showToast = useToast()
+  const invalidate = useInvalidateResource()
   const inFlight = useRef<AbortController | null>(null)
   const [titleInput, setTitleInput] = useState('')
   const [descriptionInput, setDescriptionInput] = useState('')
@@ -58,6 +61,7 @@ function CreateCourseForm({ request }: { request: SessionRequest }) {
       }
       const { id } = await request<{ id: number }>('/courses', { ...options, signal: controller.signal })
       if (controller.signal.aborted) return
+      invalidate('/courses')
       showToast('Курс создан.')
       navigate(`/courses/${id}`, { replace: true })
     } catch (cause) {
@@ -102,8 +106,8 @@ function CreateCourseForm({ request }: { request: SessionRequest }) {
     <CourseCoverField selection={cover} disabled={pending} onChange={setCover} />
     <div className="course-form-actions">
       {error && <p className="form-message" role="alert">{error}</p>}
-      <button className="glass-button course-submit" type="submit" disabled={pending || cover?.status === 'loading'}>
-        {pending ? 'Создаём курс…' : 'Создать курс'} <span aria-hidden="true">→</span>
+      <button className="glass-button course-submit" type="submit" disabled={pending || cover?.status === 'loading'} aria-busy={pending}>
+        <LoadingButtonLabel pending={pending}>Создать курс <span className="course-submit-arrow" aria-hidden="true">→</span></LoadingButtonLabel>
       </button>
     </div>
   </form>
@@ -113,7 +117,8 @@ export function CreateCoursePage() {
   const { session } = useAuth()
 
   return <main className="container create-course-page">
-    <Link className="glass-button back" to="/">← К каталогу</Link>
+    <Link className="glass-button back" to="/courses">← К каталогу</Link>
+    {session.status === 'loading' && <LoadingRing label="Восстанавливаем сессию" size="page" />}
     {session.status === 'guest' && <p className="form-message"><Link to="/login">Войдите</Link>, чтобы создать курс.</p>}
     {session.status === 'authenticated' && <CreateCourseForm request={session.request} />}
   </main>

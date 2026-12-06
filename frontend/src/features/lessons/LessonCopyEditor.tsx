@@ -5,14 +5,18 @@ import type { SessionRequest } from '../auth/AuthProvider'
 import { EditTextTrigger } from '../courses/EditTextTrigger'
 import { LessonMarkdown } from './LessonMarkdown'
 import { lessonContentLengthLimit, lessonTitleLimit } from './lessonLimits'
+import { LoadingButtonLabel } from '../../shared/ui/LoadingRing'
+import { useInvalidateResource } from '../courses/useResource'
 
-export function LessonCopyEditor({ field, initialValue, path, request }: {
+export function LessonCopyEditor({ field, initialValue, path, request, disabled }: {
   field: 'title' | 'content'
   initialValue: string
   path: string
   request: SessionRequest
+  disabled?: boolean
 }) {
   const showToast = useToast()
+  const invalidate = useInvalidateResource()
   const [saved, setSaved] = useState(initialValue)
   const [draft, setDraft] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -56,6 +60,9 @@ export function LessonCopyEditor({ field, initialValue, path, request }: {
         signal: controller.signal,
       })
       if (controller.signal.aborted) return
+      const lessonPath = path.split('/contents/')[0]
+      invalidate(lessonPath, request)
+      if (isTitle) invalidate(lessonPath.slice(0, lessonPath.lastIndexOf('/')))
       setSaved(updated[field])
       showToast(isTitle ? 'Название урока сохранено.' : 'Текстовый блок сохранён.')
       close()
@@ -70,10 +77,10 @@ export function LessonCopyEditor({ field, initialValue, path, request }: {
   if (draft === null) {
     const onEdit = () => setDraft(saved)
     return isTitle
-      ? <EditTextTrigger heading value={saved} onEdit={onEdit} buttonRef={focusEditTrigger} />
+      ? <EditTextTrigger heading value={saved} onEdit={onEdit} buttonRef={focusEditTrigger} disabled={disabled} />
       : <div className="lesson-prose lesson-prose-editable">
-        {saved.trim() ? <LessonMarkdown text={saved} /> : <p>Текстовый блок пуст.</p>}
-        <EditTextTrigger overlay value="Редактировать текстовый блок" onEdit={onEdit} buttonRef={focusEditTrigger} />
+        {saved.trim() ? <LessonMarkdown text={saved} editing={{ onEdit, disabled }} /> : <p>Текстовый блок пуст.</p>}
+        <EditTextTrigger overlay value="Редактировать текстовый блок" onEdit={onEdit} buttonRef={focusEditTrigger} disabled={disabled} />
       </div>
   }
 
@@ -103,7 +110,9 @@ export function LessonCopyEditor({ field, initialValue, path, request }: {
     </div>
     {error && <p className="form-message" role="alert">{error}</p>}
     <div className="course-edit-actions">
-      {changed && <button type="submit" disabled={pending || invalid}>{pending ? 'Сохраняем…' : 'Сохранить'}</button>}
+      {changed && <button type="submit" disabled={pending || invalid} aria-busy={pending}>
+        <LoadingButtonLabel pending={pending}>Сохранить</LoadingButtonLabel>
+      </button>}
       <button type="button" disabled={pending} onClick={close}>Отмена</button>
     </div>
   </form>

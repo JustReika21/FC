@@ -1,11 +1,17 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from lesson.dependencies import (
     get_current_user,
     get_lesson_test_case_service,
 )
-from lesson.schemas.schemas import CurrentUser, LessonTestCaseSet, \
-    LessonTestCaseSetWrite, LessonTestCaseRead, LessonTestCaseWrite
+from lesson.schemas.schemas import (
+    CurrentUser,
+    LessonTestCaseRead,
+    LessonTestCaseSet,
+    LessonTestCaseSetWrite,
+    LessonTestCaseWrite,
+    PaginatedLessonTestCaseSet,
+)
 from lesson.services.lesson_test_case_service import LessonTestCaseService
 
 
@@ -30,7 +36,7 @@ async def create_lesson_test_cases(
 
 
 @lesson_test_case_router.get(
-    '',
+    '/all',
     response_model=LessonTestCaseSet,
     status_code=status.HTTP_200_OK,
 )
@@ -42,6 +48,24 @@ async def get_all_lesson_test_cases(
         user: CurrentUser = Depends(get_current_user),
 ) -> LessonTestCaseSet:
     return await service.get_all_lesson_test_cases(lesson_id, course_id, lesson_content_id, user)
+
+
+@lesson_test_case_router.get(
+    '',
+    response_model=PaginatedLessonTestCaseSet,
+    status_code=status.HTTP_200_OK,
+)
+async def get_paginated_lesson_test_cases(
+        lesson_id: int,
+        course_id: int,
+        lesson_content_id: int,
+        page: int = Query(1, ge=1),
+        service: LessonTestCaseService = Depends(get_lesson_test_case_service),
+        user: CurrentUser = Depends(get_current_user),
+) -> PaginatedLessonTestCaseSet:
+    return await service.get_paginated_lesson_test_cases(
+        lesson_id, course_id, lesson_content_id, user, page,
+    )
 
 
 @lesson_test_case_router.get(
@@ -111,7 +135,7 @@ async def delete_lesson_test_case(
 
 
 @runner_test_case_router.get(
-    '/test_cases_for_runner',
+    '/all',
     response_model=LessonTestCaseSet,
     status_code=status.HTTP_200_OK,
     include_in_schema=False,

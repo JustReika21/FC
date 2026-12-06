@@ -80,6 +80,7 @@ class LessonFullView(LessonBase):
     id: int
     title: str
     position: int
+    completed: bool
     contents: List[LessonContent]
 
     model_config = ConfigDict(from_attributes=True)
@@ -126,6 +127,14 @@ class LessonTestCaseSetWrite(LessonBase):
 
 class LessonTestCaseSet(LessonBase):
     test_cases: list[LessonTestCaseRead]
+
+
+class PaginatedLessonTestCaseSet(LessonBase):
+    test_cases: list[LessonTestCaseRead]
+    total: int
+    page: int
+    limit: int
+    pages: int
 
 
 class CurrentUser(LessonBase):

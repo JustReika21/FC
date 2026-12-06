@@ -4,12 +4,14 @@ import { Link } from 'react-router-dom'
 import { errorMessage, post } from '../../shared/api/client'
 import { useToast } from '../../shared/toast/useToast'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
-import { useResource } from '../courses/useResource'
+import { useResource, useInvalidateResource } from '../courses/useResource'
 import { LessonAttempts, LessonSubmissionLog, type Submission, type SubmissionPreview } from './LessonAttempts'
+import { LessonCodeEditor } from './LessonCodeEditor'
 import type { TestCaseSet } from './lessonTestCases'
 import { submissionsPath } from './submissionsPath'
 import { useLessonDraft } from './useLessonDraft'
 import { useLessonRun } from './useLessonRun'
+import { LoadingButtonLabel, LoadingRing } from '../../shared/ui/LoadingRing'
 
 type TaskContent = { content: string; default_code: string | null }
 
@@ -21,6 +23,7 @@ type LessonTaskProps = {
   language: 'Python' | 'Java'
   content: string
   starterCode: string | null
+  disabled?: boolean
   onTaskSaved?: (content: TaskContent) => void
 }
 
@@ -51,7 +54,7 @@ function TestCasePreview({ courseId, lessonId, contentId, request, editing, savi
         Добавить тест-кейсы
       </Link>}
     </div>
-    {result.status === 'loading' && <p role="status">Загружаем тест-кейсы…</p>}
+    {result.status === 'loading' && <LoadingRing label="Загружаем тест-кейсы" />}
     {result.status === 'error' && <div className="lesson-feedback">
       <p role="alert">Не удалось загрузить тест-кейсы.</p>
       <button className="lesson-dialog-button" type="button" onClick={retry}>Повторить</button>
@@ -69,9 +72,39 @@ function TestCasePreview({ courseId, lessonId, contentId, request, editing, savi
   </section>
 }
 
-export function LessonTask({ courseId, lessonId, contentId, request, language, content, starterCode, onTaskSaved }: LessonTaskProps) {
+function TaskConsolePreview({ description }: { description: string }) {
+  const source = useRef<HTMLSpanElement>(null)
+  const [lineCount, setLineCount] = useState(0)
+
+  useLayoutEffect(() => {
+    const element = source.current
+    if (!element || !description) return
+
+    function measure(text: HTMLSpanElement) {
+      const lineHeight = parseFloat(getComputedStyle(text).lineHeight)
+      const visibleLines = Math.round(text.getBoundingClientRect().height / lineHeight)
+      setLineCount(visibleLines || description.split('\n').length)
+    }
+
+    measure(element)
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => measure(element))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [description])
+
+  return <pre className="lesson-workspace-editor lesson-console-code lesson-task-preview" tabIndex={0}>
+    <span className="lesson-code-line-numbers" aria-hidden="true">
+      {description && Array.from({ length: lineCount }, (_, index) => index + 1).join('\n')}
+    </span>
+    <span className="lesson-console-source" ref={source}>{description}</span>
+  </pre>
+}
+
+export function LessonTask({ courseId, lessonId, contentId, request, language, content, starterCode, disabled, onTaskSaved }: LessonTaskProps) {
   const { session } = useAuth()
   const showToast = useToast()
+  const invalidate = useInvalidateResource()
   const editing = Boolean(onTaskSaved)
   const userId = !editing && session.status === 'authenticated' ? session.userId : null
   const initialCode = starterCode ?? ''
@@ -102,10 +135,19 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
   const conditionsId = `${id}-conditions`
   const attemptsId = `${id}-attempts`
   const submissionCodeId = `${id}-submission-code`
-  const description = content.trim()
+  const description = content.trim().replace(/\r\n?/g, '\n')
   const changed = editDraft !== null && (editDraft.content !== content || editDraft.code !== initialCode)
 
   useEffect(() => () => saveInFlight.current?.abort(), [])
+
+  function openTask() {
+    if (disabled) return
+    if (editing) {
+      setEditDraft({ content, code: initialCode })
+      setSaveError('')
+    }
+    setOpen(true)
+  }
 
   async function saveTask() {
     if (!onTaskSaved || !editDraft || !changed || saveInFlight.current) return
@@ -123,6 +165,7 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
         { ...post(data), method: 'PATCH', signal: controller.signal },
       )
       if (controller.signal.aborted) return
+      invalidate(`/courses/${courseId}/lessons/${lessonId}`, request)
       onTaskSaved({ content, default_code })
       setEditDraft({ content, code: default_code ?? '' })
       showToast('Изменения задания сохранены.')
@@ -202,17 +245,13 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
   }, [open, closeTask])
 
   return <section className="glass-card">
-    <figure className="lesson-console" aria-label={`Задание на ${language}`}>
-      <figcaption><span>Задание</span><span>{language}<span aria-hidden="true"> ↗</span></span></figcaption>
-      <p className="lesson-task-conditions">{description}</p>
-      <button className="lesson-console-trigger" type="button" aria-label={`Открыть задание — ${language}`}
-        aria-haspopup="dialog" aria-controls={id} ref={trigger} onClick={() => {
-          if (editing) {
-            setEditDraft({ content, code: initialCode })
-            setSaveError('')
-          }
-          setOpen(true)
-        }} />
+    <figure className="lesson-console" aria-label={`Задание на ${language}`} onClick={openTask}>
+      <figcaption>
+        <span>Задание</span><span>{language}<span aria-hidden="true"> ↗</span></span>
+        <button className="lesson-console-trigger" type="button" aria-label={`Открыть задание — ${language}`}
+          aria-haspopup="dialog" aria-controls={id} disabled={disabled} ref={trigger} />
+      </figcaption>
+      <TaskConsolePreview description={description} />
     </figure>
 
     {open && createPortal(<div className="lesson-task-dismiss-area" aria-hidden="true" onClick={closeTask} />, document.body)}
@@ -220,8 +259,8 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
       onClose={() => { setOpen(false); setShowAttempts(false); setSelected(null) }}>
       <header className="lesson-dialog-header">
         <h2 id={titleId}>Задание</h2>
-        {editing ? <button className="lesson-run-button" type="button" disabled={!changed || saving}
-          onClick={() => void saveTask()}>{saving ? 'Сохраняем…' : 'Сохранить'}</button> : <div className="lesson-dialog-actions">
+        {editing ? <button className="lesson-run-button" type="button" disabled={!changed || saving} aria-busy={saving}
+          onClick={() => void saveTask()}><LoadingButtonLabel pending={saving}>Сохранить</LoadingButtonLabel></button> : <div className="lesson-dialog-actions">
           <button className="lesson-run-button" type="button" aria-label="Запустить" title="Запустить"
             disabled={pending || !code.trim() || selected?.showCode || language !== 'Python'} onClick={() => void run(code)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -252,9 +291,8 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
           </section>
           <section className="lesson-workspace-pane">
             <label className="lesson-workspace-heading" htmlFor={editorId}><span>Стартовый код</span><span>{language}</span></label>
-            <textarea className="lesson-workspace-editor" id={editorId} aria-label={`Код — ${language}`}
-              value={editDraft.code} disabled={saving} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off"
-              onChange={event => setEditDraft({ ...editDraft, code: event.currentTarget.value })} />
+            <LessonCodeEditor id={editorId} language={language} active={open} value={editDraft.code} disabled={saving}
+              onChange={code => setEditDraft(draft => draft && { ...draft, code })} />
           </section>
         </div>
       </> : <div className="lesson-workspace">
@@ -277,7 +315,7 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
             }} />}
           </div>
           {selected && <div className="lesson-workspace-details" tabIndex={0}>
-            {submission.status === 'loading' && <p role="status">Загружаем попытку…</p>}
+            {submission.status === 'loading' && <LoadingRing label="Загружаем попытку" />}
             {submission.status === 'error' && <div className="lesson-feedback">
               <p role="alert">Не удалось загрузить попытку.</p>
               <button className="lesson-dialog-button" type="button" onClick={retrySubmission}>Повторить</button>
@@ -295,8 +333,7 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
             </div>
             <span>{language}</span>
           </div> : <label className="lesson-workspace-heading" htmlFor={editorId}><span>Код</span><span>{language}</span></label>}
-          <textarea className="lesson-workspace-editor" id={editorId} value={code} onChange={event => updateCode(event.target.value)}
-            aria-label={`Код — ${language}`} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" hidden={selected?.showCode} />
+          <LessonCodeEditor id={editorId} language={language} active={open} value={code} onChange={updateCode} hidden={selected?.showCode} />
           {selected && <pre className="lesson-workspace-editor lesson-submission-code" id={submissionCodeId} hidden={!selected.showCode}
             tabIndex={0} aria-label={`Код попытки №${selected.attempt.attempt}`}><code>{submission.status === 'success' ? submission.data.code : ''}</code></pre>}
         </section>
@@ -305,9 +342,8 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
           {runState.status === 'idle' && <p className="lesson-workspace-result">
             {language === 'Python' ? 'Результатов пока нет.' : 'Запуск Java пока недоступен.'}
           </p>}
-          {pending && <p className="lesson-workspace-result" role="status">
-            {runState.status === 'sending' ? 'Отправляем решение…' : 'Проверяем решение…'}
-          </p>}
+          {pending && <LoadingRing className="lesson-workspace-result"
+            label={runState.status === 'sending' ? 'Отправляем решение' : 'Проверяем решение'} />}
           {(runState.status === 'send-error' || runState.status === 'check-error') && <div className="lesson-workspace-details">
             <div className="lesson-feedback">
               <p role="alert">{runState.message}</p>

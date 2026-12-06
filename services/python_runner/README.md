@@ -100,7 +100,7 @@ Uvicorn стартует из Dockerfile. В Linux runner проверяет з�
 `LESSON_SERVICE_ORIGIN` с внутренней схемой, хостом и портом lesson.
 
 Gateway должен исключать из публичной маршрутизации
-`*/test_cases/test_cases_for_runner`. В production приложения backend должны
+`/api/v1/lessons/{lesson_id}/contents/{lesson_content_id}/test_cases/all`. В production приложения backend должны
 получать запросы только из закрытой сети, а инфраструктурные порты, включая
 RabbitMQ, должны быть доступны только доверенным клиентам.
 

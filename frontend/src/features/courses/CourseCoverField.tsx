@@ -3,6 +3,7 @@ import defaultCover from './assets/default.jpg'
 import { CourseFieldHelp } from './CourseFieldHelp'
 import { CoverCropDialog } from './CoverCropDialog'
 import { coverCropStyle, type CourseCoverCrop } from './courseCover'
+import { LoadingRing } from '../../shared/ui/LoadingRing'
 
 const maxCoverSize = 2 * 1024 * 1024
 const maxCoverPixels = 16_000_000
@@ -106,11 +107,12 @@ export function CourseCoverField({ selection, disabled, onChange }: {
       </CourseFieldHelp>
     </div>
     <button className="course-cover-preview glass-button" type="button" disabled={disabled}
-      aria-disabled={selection?.status === 'loading' || undefined} aria-haspopup="dialog"
+      aria-disabled={selection?.status === 'loading' || undefined} aria-busy={selection?.status === 'loading'} aria-haspopup="dialog"
       aria-label="Кадрировать обложку" onClick={() => { if (!busy) editCover() }}>
       {cover
         ? <span className="course-cover-crop"><img src={cover.crop.image.src} alt="" style={coverCropStyle(cover.crop)} /></span>
         : <img className="course-cover" src={defaultCover} width="720" height="480" alt="" />}
+      {selection?.status === 'loading' && <LoadingRing label="Загружаем предпросмотр" />}
     </button>
     <button className="glass-button course-cover-picker" type="button" disabled={disabled} ref={pickerRef}
       aria-disabled={selection?.status === 'loading' || undefined}
@@ -134,7 +136,6 @@ export function CourseCoverField({ selection, disabled, onChange }: {
       setError('')
       pickerRef.current?.focus()
     }}>Сбросить</button>
-    {selection?.status === 'loading' && <p role="status">Загружаем предпросмотр…</p>}
     {error && <p className="form-message" id="course-cover-error" role="alert">{error}</p>}
     {draft && <CoverCropDialog initialCrop={draft.crop} onFinish={finishEditing} />}
   </section>

@@ -4,6 +4,7 @@ import { addSoftHyphens } from '../../shared/text/addSoftHyphens'
 import { useToast } from '../../shared/toast/useToast'
 import type { SessionRequest } from '../auth/AuthProvider'
 import { emptyBioText, ProfileInfo, type ProfileRead } from './ProfileInfo'
+import { LoadingButtonLabel } from '../../shared/ui/LoadingRing'
 
 function editableText(event: FormEvent<HTMLSpanElement>) {
   const { innerText, textContent } = event.currentTarget
@@ -97,7 +98,9 @@ export function ProfileEditor({ profile, request, onSave }: {
     {invalidBio && <p role="alert">Описание должно содержать не более 128 символов.</p>}
     {error && <p className="form-message" role="alert">{error}</p>}
     {hasDraft && <div className="profile-editor-actions">
-      <button type="submit" disabled={!canSave || pending}>{pending ? 'Сохраняем…' : 'Сохранить'}</button>
+      <button type="submit" disabled={!canSave || pending} aria-busy={pending}>
+        <LoadingButtonLabel pending={pending}>Сохранить</LoadingButtonLabel>
+      </button>
       <button type="button" disabled={pending} onClick={() => reset(profile)}>Отмена</button>
     </div>}
   </form>

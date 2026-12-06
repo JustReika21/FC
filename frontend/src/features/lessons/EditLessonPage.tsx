@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { useParams } from 'react-router-dom'
 import { ApiError } from '../../shared/api/client'
 import type { SessionRequest } from '../auth/AuthProvider'
@@ -6,6 +7,7 @@ import { useResource } from '../courses/useResource'
 import { LessonContentEditor } from './LessonContentEditor'
 import type { Lesson } from './LessonMarkdown'
 import { LessonCopyEditor } from './LessonCopyEditor'
+import { LoadingRing } from '../../shared/ui/LoadingRing'
 
 export function EditLessonPage() {
   const { lessonId = '' } = useParams()
@@ -19,8 +21,8 @@ export function EditLessonPage() {
 
 function LessonEditor({ courseId, lessonId, request }: { courseId: string; lessonId: string; request: SessionRequest }) {
   const path = `/courses/${courseId}/lessons/${lessonId}`
-  const { result, retry } = useResource<Lesson>(path, request)
-  if (result.status === 'loading') return <p className="loading" role="status">Загружаем урок…</p>
+  const { result, refreshing, retry } = useResource<Lesson>(path, request)
+  if (result.status === 'loading') return <LoadingRing label="Загружаем урок" size="page" />
   if (result.status === 'error') {
     if (result.error instanceof ApiError) {
       if (result.error.status === 403) return <h1>Редактирование урока недоступно</h1>
@@ -32,11 +34,12 @@ function LessonEditor({ courseId, lessonId, request }: { courseId: string; lesso
   }
 
   const lesson = result.data
-  return <>
+  return <Fragment key={refreshing ? 'cached' : 'fresh'}>
     <header className="glass-card lesson-header">
       <p className="lesson-number">Урок {lesson.position}</p>
-      <LessonCopyEditor field="title" initialValue={lesson.title} path={path} request={request} />
+      <LessonCopyEditor field="title" initialValue={lesson.title} path={path} request={request} disabled={refreshing} />
     </header>
-    <LessonContentEditor initialBlocks={lesson.contents} path={path} courseId={courseId} lessonId={lesson.id} request={request} />
-  </>
+    <LessonContentEditor initialBlocks={lesson.contents} path={path} courseId={courseId} lessonId={lesson.id} request={request}
+      disabled={refreshing} />
+  </Fragment>
 }

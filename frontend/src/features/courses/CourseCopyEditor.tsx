@@ -2,15 +2,24 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import { useToast } from '../../shared/toast/useToast'
 import type { SessionRequest } from '../auth/AuthProvider'
+import { CourseDescription } from './CourseDescription'
 import { courseDescriptionLimit, courseTitleLimit } from './courseLimits'
 import type { Course } from './Courses'
 import { EditTextTrigger } from './EditTextTrigger'
+import { hyphenateCourseText } from './hyphenateCourseText'
+import { LoadingButtonLabel } from '../../shared/ui/LoadingRing'
+import { useInvalidateResource, useStorePublicResource } from './useResource'
 
 type Field = 'title' | 'description'
 
-export function CourseCopyEditor({ course, courseId, request }: { course: Course; courseId: string; request: SessionRequest }) {
+export function CourseCopyEditor({ course, courseId, request, refreshing }: {
+  course: Course; courseId: string; request: SessionRequest; refreshing: boolean
+}) {
   const showToast = useToast()
-  const [saved, setSaved] = useState(course)
+  const invalidate = useInvalidateResource()
+  const store = useStorePublicResource()
+  const [local, setLocal] = useState<{ base: Course; updated: Course }>()
+  const saved = local?.base === course ? local.updated : course
   const [titleInput, setTitleInput] = useState<string | null>(null)
   const [descriptionInput, setDescriptionInput] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -21,6 +30,7 @@ export function CourseCopyEditor({ course, courseId, request }: { course: Course
 
   const title = titleInput?.trim() ?? saved.title
   const description = descriptionInput?.trim() ?? saved.description ?? ''
+  const descriptionPreview = saved.description || 'Добавить описание'
   const changes: Partial<Record<Field, string>> = {}
   if (titleInput !== null && title !== saved.title) changes.title = title
   if (descriptionInput !== null && description !== (saved.description ?? '')) changes.description = description
@@ -52,7 +62,9 @@ export function CourseCopyEditor({ course, courseId, request }: { course: Course
         signal: controller.signal,
       })
       if (controller.signal.aborted) return
-      setSaved(updated)
+      store(`/courses/${courseId}`, updated)
+      invalidate('/courses')
+      setLocal({ base: course, updated })
       showToast('Изменения курса сохранены.')
       closeFields()
     } catch (cause) {
@@ -66,7 +78,7 @@ export function CourseCopyEditor({ course, courseId, request }: { course: Course
   return <header className="glass-card course-intro">
     <form className="course-copy-editor" aria-label="Редактирование курса" onSubmit={save}>
       {titleInput === null
-        ? <EditTextTrigger heading value={saved.title} disabled={pending}
+        ? <EditTextTrigger heading value={saved.title} displayValue={hyphenateCourseText(saved.title)} disabled={pending || refreshing}
           onEdit={() => setTitleInput(saved.title)} />
         : <div className="course-writing-field">
           <label htmlFor="edit-course-title">Название курса</label>
@@ -81,8 +93,8 @@ export function CourseCopyEditor({ course, courseId, request }: { course: Course
           {invalidTitle && <p role="alert">Название должно содержать от 2 до {courseTitleLimit} символов.</p>}
         </div>}
       {descriptionInput === null
-        ? <EditTextTrigger value={saved.description || 'Добавить описание'}
-          disabled={pending} onEdit={() => setDescriptionInput(saved.description ?? '')} />
+        ? <CourseDescription value={descriptionPreview} disabled={pending || refreshing}
+          onEdit={() => setDescriptionInput(saved.description ?? '')} />
         : <div className="course-writing-field">
           <label htmlFor="edit-course-description">Описание</label>
           <div className="course-text-entry">
@@ -99,8 +111,8 @@ export function CourseCopyEditor({ course, courseId, request }: { course: Course
         </div>}
       {error && <p className="form-message" role="alert">{error}</p>}
       {(titleInput !== null || descriptionInput !== null) && <div className="course-edit-actions">
-        {changed && <button type="submit" disabled={pending || invalidTitle || invalidDescription}>
-          {pending ? 'Сохраняем…' : 'Сохранить'}
+        {changed && <button type="submit" disabled={pending || invalidTitle || invalidDescription} aria-busy={pending}>
+          <LoadingButtonLabel pending={pending}>Сохранить</LoadingButtonLabel>
         </button>}
         <button type="button" disabled={pending} onClick={closeFields}>Отмена</button>
       </div>}

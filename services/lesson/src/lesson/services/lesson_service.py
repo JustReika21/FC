@@ -71,7 +71,17 @@ class LessonService:
             raise LessonNotFound('Урок не найден')
 
         await self.access_service.ensure_can_access_lesson(lesson_id, course_id, user)
-        return LessonFullView.model_validate(lesson)
+
+        completed = await self.repo.is_user_completed_lesson(lesson_id, course_id, user.id)
+
+        validated_lesson = LessonFullView(
+            id=lesson.id,
+            title=lesson.title,
+            position=lesson.position,
+            completed=completed,
+            contents=lesson.contents,
+        )
+        return validated_lesson
 
     async def update_lesson(
             self,
