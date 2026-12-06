@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import { addSoftHyphens } from '../../shared/text/addSoftHyphens'
+import { useToast } from '../../shared/toast/useToast'
 import type { SessionRequest } from '../auth/AuthProvider'
 import { emptyBioText, ProfileInfo, type ProfileRead } from './ProfileInfo'
 
@@ -14,6 +15,7 @@ export function ProfileEditor({ profile, request, onSave }: {
   request: SessionRequest
   onSave: (profile: ProfileRead) => void
 }) {
+  const showToast = useToast()
   const [draft, setDraft] = useState({ username: profile.username, bio: profile.bio?.trim() ?? '' })
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -63,6 +65,7 @@ export function ProfileEditor({ profile, request, onSave }: {
       if (controller.signal.aborted) return
       reset(updated)
       onSave(updated)
+      showToast('Профиль сохранён.')
     } catch (cause) {
       if (!controller.signal.aborted) setError(errorMessage(cause))
     } finally {

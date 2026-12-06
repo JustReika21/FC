@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { ApiError, errorMessage, post } from '../../shared/api/client'
+import { useToast } from '../../shared/toast/useToast'
 import type { SessionRequest } from '../auth/AuthProvider'
 import { OwnedCoursePage } from '../courses/OwnedCoursePage'
 import { useResource } from '../courses/useResource'
@@ -14,7 +15,9 @@ export function EditLessonTestCasesPage() {
     if (!/^\d+$/.test(lessonId) || !/^\d+$/.test(contentId)) return <h1>Задание не найдено</h1>
     const lessonPath = `/courses/${courseId}/lessons/${lessonId}`
     const path = `${lessonPath}/contents/${contentId}/test_cases`
-    return <TestCaseList key={path} path={path} request={request} />
+    return <section className="test-case-editor" aria-label="Тест-кейсы задания">
+      <TestCaseList key={path} path={path} request={request} />
+    </section>
   }}</OwnedCoursePage>
 }
 
@@ -38,6 +41,7 @@ function TestCaseEditor({ initialCases, path, request }: {
   path: string
   request: SessionRequest
 }) {
+  const showToast = useToast()
   const [cases, setCases] = useState(initialCases)
   const [draft, setDraft] = useState<TestCaseDraft | null>(null)
   const [error, setError] = useState('')
@@ -60,6 +64,7 @@ function TestCaseEditor({ initialCases, path, request }: {
       const { test_cases } = await request<TestCaseSet>(path, { ...post({ test_cases: testCases }), signal: controller.signal })
       if (controller.signal.aborted) return
       setCases(test_cases)
+      showToast(importing ? 'Тест-кейсы импортированы.' : 'Тест-кейс добавлен.')
       if (!importing) setDraft(null)
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof SyntaxError ? cause.message : errorMessage(cause))
@@ -76,7 +81,7 @@ function TestCaseEditor({ initialCases, path, request }: {
     ) })
   }
 
-  return <section className="lesson-body" aria-label="Тест-кейсы задания">
+  return <>
     <div className="course-edit-actions">
       <button type="button" disabled={pending || draft !== null}
         onClick={() => setDraft({ variables: [{ id: 0, name: '', value: '' }], output: '' })}>
@@ -139,13 +144,15 @@ function TestCaseEditor({ initialCases, path, request }: {
         <button type="button" disabled={pending} onClick={() => { setDraft(null); setError('') }}>Отмена</button>
       </div>
     </form>}
-    {cases.length === 0 && <p className="lesson-empty">Тест-кейсов пока нет.</p>}
-    {[...cases].sort((a, b) => a.position - b.position).map(testCase => <article className="glass-card lesson-prose" key={testCase.id}>
-      <h2>Тест-кейс {testCase.position}</h2>
-      <dl>
-        <dt>Ввод</dt><dd><pre>{testCase.input}</pre></dd>
-        <dt>Ожидаемый вывод</dt><dd><pre>{testCase.output}</pre></dd>
-      </dl>
-    </article>)}
-  </section>
+    {cases.length === 0 ? <p className="lesson-empty">Тест-кейсов пока нет.</p> :
+      <div className="glass-card test-case-results">
+        {[...cases].sort((a, b) => a.position - b.position).map(testCase => <article className="test-case-result" key={testCase.id}>
+          <h2>Тест-кейс {testCase.position}</h2>
+          <dl>
+            <div><dt>Ввод</dt><dd><pre>{testCase.input}</pre></dd></div>
+            <div><dt>Ожидаемый вывод</dt><dd><pre>{testCase.output}</pre></dd></div>
+          </dl>
+        </article>)}
+      </div>}
+  </>
 }

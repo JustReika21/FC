@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { errorMessage, post } from '../../shared/api/client'
+import { useToast } from '../../shared/toast/useToast'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
 import { LessonAttempts, LessonSubmissionLog, type Submission, type SubmissionPreview } from './LessonAttempts'
@@ -23,9 +24,10 @@ type LessonTaskProps = {
   onTaskSaved?: (content: TaskContent) => void
 }
 
-function TestCasePreview({ courseId, lessonId, contentId, request, editing, saving }: Pick<LessonTaskProps, 'courseId' | 'lessonId' | 'contentId' | 'request'> & {
+function TestCasePreview({ courseId, lessonId, contentId, request, editing, saving, hasUnsavedChanges }: Pick<LessonTaskProps, 'courseId' | 'lessonId' | 'contentId' | 'request'> & {
   editing?: boolean
   saving?: boolean
+  hasUnsavedChanges?: boolean
 }) {
   const { result, retry } = useResource<TestCaseSet>(
     `/courses/${courseId}/lessons/${lessonId}/contents/${contentId}/test_cases/preview`, request,
@@ -36,7 +38,16 @@ function TestCasePreview({ courseId, lessonId, contentId, request, editing, savi
       <h4>Тест-кейсы</h4>
       {editing && <Link className="glass-button lesson-dialog-button"
         to={`/courses/${courseId}/lessons/${lessonId}/contents/${contentId}/edit`}
-        aria-disabled={saving} onClick={event => { if (saving) event.preventDefault() }}>
+        aria-disabled={saving} onClick={event => {
+          if (saving) {
+            event.preventDefault()
+            return
+          }
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+          if (hasUnsavedChanges && !window.confirm('В задании есть несохранённые изменения. Перейти к тест-кейсам без сохранения?')) {
+            event.preventDefault()
+          }
+        }}>
         Добавить тест-кейсы
       </Link>}
     </div>
@@ -60,6 +71,7 @@ function TestCasePreview({ courseId, lessonId, contentId, request, editing, savi
 
 export function LessonTask({ courseId, lessonId, contentId, request, language, content, starterCode, onTaskSaved }: LessonTaskProps) {
   const { session } = useAuth()
+  const showToast = useToast()
   const editing = Boolean(onTaskSaved)
   const userId = !editing && session.status === 'authenticated' ? session.userId : null
   const initialCode = starterCode ?? ''
@@ -81,7 +93,9 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
   const { result: submission, retry: retrySubmission } = useResource<Submission>(
     selectedId === null ? null : `${submissionsPath(courseId, lessonId, contentId)}/${selectedId}`, request,
   )
-  const { state: runState, pending, run, retryCheck, attemptsRevision } = useLessonRun(courseId, lessonId, contentId, request, open && !editing)
+  const { state: runState, pending, run, retryCheck, attemptsRevision } = useLessonRun(
+    courseId, lessonId, contentId, request, open && !editing,
+  )
   const id = useId()
   const titleId = `${id}-title`
   const editorId = `${id}-editor`
@@ -111,6 +125,7 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
       if (controller.signal.aborted) return
       onTaskSaved({ content, default_code })
       setEditDraft({ content, code: default_code ?? '' })
+      showToast('Изменения задания сохранены.')
     } catch (cause) {
       if (!controller.signal.aborted) setSaveError(errorMessage(cause))
     } finally {
@@ -231,7 +246,8 @@ export function LessonTask({ courseId, lessonId, contentId, request, language, c
             <div className="lesson-workspace-details">
               <textarea className="field" id={conditionsId} rows={6} value={editDraft.content} disabled={saving}
                 onChange={event => setEditDraft({ ...editDraft, content: event.currentTarget.value })} />
-              {open && <TestCasePreview courseId={courseId} lessonId={lessonId} contentId={contentId} request={request} editing saving={saving} />}
+              {open && <TestCasePreview courseId={courseId} lessonId={lessonId} contentId={contentId} request={request}
+                editing saving={saving} hasUnsavedChanges={changed} />}
             </div>
           </section>
           <section className="lesson-workspace-pane">

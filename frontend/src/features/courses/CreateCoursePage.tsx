@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { errorMessage, post } from '../../shared/api/client'
+import { useToast } from '../../shared/toast/useToast'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { CourseCoverField, type CourseCoverSelection } from './CourseCoverField'
 import { CourseFieldHelp } from './CourseFieldHelp'
@@ -9,6 +10,7 @@ import { courseTitleLimit as titleLimit, courseDescriptionLimit as descriptionLi
 
 function CreateCourseForm({ request }: { request: SessionRequest }) {
   const navigate = useNavigate()
+  const showToast = useToast()
   const inFlight = useRef<AbortController | null>(null)
   const [titleInput, setTitleInput] = useState('')
   const [descriptionInput, setDescriptionInput] = useState('')
@@ -55,7 +57,9 @@ function CreateCourseForm({ request }: { request: SessionRequest }) {
         options = { method: 'POST', body: data }
       }
       const { id } = await request<{ id: number }>('/courses', { ...options, signal: controller.signal })
-      if (!controller.signal.aborted) navigate(`/courses/${id}`, { replace: true })
+      if (controller.signal.aborted) return
+      showToast('Курс создан.')
+      navigate(`/courses/${id}`, { replace: true })
     } catch (cause) {
       if (!controller.signal.aborted) setError(errorMessage(cause))
     } finally {

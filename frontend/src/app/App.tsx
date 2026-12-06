@@ -10,15 +10,25 @@ import { EditLessonPage } from '../features/lessons/EditLessonPage'
 import { EditLessonTestCasesPage } from '../features/lessons/EditLessonTestCasesPage'
 import { LessonPage } from '../features/lessons/LessonPage'
 import { ProfilePage } from '../features/profile/ProfilePage'
+import { ToastProvider, ToastViewport } from '../shared/toast/ToastProvider'
+import { useToast } from '../shared/toast/useToast'
 
 function Navbar() {
   const { session, logout, restore } = useAuth()
+  const showToast = useToast()
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   async function signOut() {
     setPending(true)
     setFailed(false)
-    try { await logout() } catch { setFailed(true) } finally { setPending(false) }
+    try {
+      await logout()
+      showToast('Вы вышли из аккаунта.')
+    } catch {
+      setFailed(true)
+    } finally {
+      setPending(false)
+    }
   }
   return <header className="bar"><nav className="bar-inner" aria-label="Основная навигация">
     <Link to="/" className="glass-button brand"><img src="/favicon.svg" alt="" width="36" height="36" />FC</Link>
@@ -34,7 +44,7 @@ function Navbar() {
         <button disabled={pending} onClick={signOut}>Выйти</button>
       </>}
     </div>
-  </nav></header>
+  </nav><ToastViewport /></header>
 }
 
 function AccountPage({ register = false }: { register?: boolean }) {
@@ -43,7 +53,7 @@ function AccountPage({ register = false }: { register?: boolean }) {
 }
 
 export function App() {
-  return <AuthProvider><Navbar /><Routes>
+  return <ToastProvider><AuthProvider><Navbar /><Routes>
     <Route path="/" element={<CatalogPage />} />
     <Route path="/courses/new" element={<CreateCoursePage />} />
     <Route path="/courses/:courseId" element={<CoursePage />} />
@@ -58,5 +68,5 @@ export function App() {
     <Route path="*" element={<main className="container"><section className="missing">
       <h1>Страница не найдена</h1><Link className="glass-button back" to="/">← К каталогу курсов</Link>
     </section></main>} />
-  </Routes></AuthProvider>
+  </Routes></AuthProvider></ToastProvider>
 }

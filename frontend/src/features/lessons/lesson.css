@@ -44,6 +44,15 @@
   overflow-wrap: normal;
 }
 .lesson-empty { color: var(--muted); }
+.lesson-prose-editable { position: relative; }
+.lesson-prose-editable > .course-edit-text {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  max-width: none;
+}
+.lesson-prose-editable a { position: relative; z-index: 1; }
+.lesson-prose-editable:has(> .course-edit-text:is(:hover, :focus-visible)) { color: #a3440b; }
 
 .lesson-content-add {
   justify-self: center;
@@ -123,6 +132,35 @@
   .lesson-content-options input:enabled:not(:checked) + span:hover { background-color: var(--glass-card-fill); }
 }
 .lesson-content-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.course-panel > .back:has(+ .test-case-editor) { margin-block-end: .625rem; }
+.test-case-editor { display: grid; gap: .625rem; }
+.test-case-editor > .course-edit-actions { margin-block-start: 0; }
+.test-case-editor > .lesson-empty { font-size: .875rem; overflow-wrap: anywhere; }
+.test-case-results { padding: 0; }
+.test-case-result {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: .25rem .75rem;
+  padding: .5rem .75rem;
+}
+.test-case-result + .test-case-result { border-block-start: 1px solid var(--line); }
+.test-case-result h2 { font-size: .9375rem; line-height: 1.4; }
+.test-case-result dl {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: .75rem;
+}
+.test-case-result dt { color: var(--muted); font-size: .8125rem; }
+.test-case-result pre {
+  margin: 0;
+  font-size: .875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 40rem) {
+  .test-case-result { grid-template-columns: minmax(0, 1fr); }
+}
 
 .test-case-input {
   display: grid;

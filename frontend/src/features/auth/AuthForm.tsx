@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { errorMessage, post, request } from '../../shared/api/client'
+import { useToast } from '../../shared/toast/useToast'
 import { useAuth } from './AuthProvider'
 
 export function AuthForm({ register = false }: { register?: boolean }) {
   const { state } = useLocation()
   const navigate = useNavigate()
+  const showToast = useToast()
   const { login, session } = useAuth()
   const [email, setEmail] = useState<string>(state?.registeredEmail ?? '')
   const [username, setUsername] = useState('')
@@ -23,9 +25,11 @@ export function AuthForm({ register = false }: { register?: boolean }) {
     try {
       if (register) {
         await request('/auth/register', post({ ...credentials, username }))
+        showToast('Аккаунт создан. Войдите, чтобы продолжить.')
         navigate('/login', { replace: true, state: { registeredEmail: credentials.email } })
       } else {
         await login(credentials)
+        showToast('Вы вошли в аккаунт.')
         navigate('/', { replace: true })
       }
     } catch (cause) {
@@ -39,7 +43,6 @@ export function AuthForm({ register = false }: { register?: boolean }) {
     <Link className="glass-button back" to="/">← К каталогу</Link>
     <section className="glass-card form-panel" aria-labelledby="account-title">
       <h1 id="account-title">{title}</h1>
-      {!register && state?.registeredEmail && <p className="form-message" role="status">Аккаунт создан. Войдите, чтобы продолжить.</p>}
       <form onSubmit={submit}>
         <label>Электронная почта<input className="field" required type={register ? 'email' : 'text'} inputMode="email" autoComplete={register ? 'email' : 'username'} value={email} onChange={e => setEmail(e.target.value)} /></label>
         {register && <label>Имя пользователя<input className="field" required autoComplete="username" minLength={2} maxLength={64} value={username} onChange={e => setUsername(e.target.value)} /></label>}

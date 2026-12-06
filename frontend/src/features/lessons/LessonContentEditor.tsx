@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, post } from '../../shared/api/client'
+import { useToast } from '../../shared/toast/useToast'
 import type { SessionRequest } from '../auth/AuthProvider'
-import { LessonMarkdown, type LessonContent } from './LessonMarkdown'
+import { LessonCopyEditor } from './LessonCopyEditor'
+import type { LessonContent } from './LessonMarkdown'
 import { LessonTask } from './LessonTask'
 import { lessonContentLengthLimit, lessonContentPositionLimit } from './lessonLimits'
 
@@ -19,11 +21,11 @@ export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, r
   lessonId: number
   request: SessionRequest
 }) {
+  const showToast = useToast()
   const [blocks, setBlocks] = useState(initialBlocks)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [announcement, setAnnouncement] = useState('')
   const restoreFocus = useRef(false)
   const inFlight = useRef<AbortController | null>(null)
   const sortedBlocks = [...blocks].sort((a, b) => a.position - b.position)
@@ -47,7 +49,6 @@ export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, r
   }
 
   function openForm() {
-    setAnnouncement('')
     setDraft({ type: 'text', content: '', defaultCode: '' })
   }
 
@@ -73,7 +74,7 @@ export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, r
       if (controller.signal.aborted) return
       const position = Math.min(lessonContentPositionLimit, (sortedBlocks.at(-1)?.position ?? 0) + 1)
       setBlocks(current => [...current, { id, ...data, position }])
-      setAnnouncement('Блок добавлен.')
+      showToast('Блок добавлен.')
       closeForm()
     } catch (cause) {
       if (!controller.signal.aborted) setError(errorMessage(cause))
@@ -84,11 +85,10 @@ export function LessonContentEditor({ initialBlocks, path, courseId, lessonId, r
   }
 
   return <section className="lesson-body" aria-label="Материалы урока">
-    <p className="visually-hidden" role="status">{announcement}</p>
     {sortedBlocks.length === 0 && <p className="lesson-empty">В этом уроке пока нет материалов.</p>}
     {sortedBlocks.map(block => block.type === 'text'
-      ? <div key={block.id} className="glass-card lesson-prose">
-        {block.content.trim() ? <LessonMarkdown text={block.content} /> : <p>Текстовый блок пуст.</p>}
+      ? <div key={block.id} className="glass-card">
+        <LessonCopyEditor field="content" initialValue={block.content} path={`${path}/contents/${block.id}`} request={request} />
       </div>
       : <LessonTask key={block.id} courseId={courseId} lessonId={lessonId} contentId={block.id} request={request}
         language={block.type === 'python' ? 'Python' : 'Java'} content={block.content} starterCode={block.default_code}

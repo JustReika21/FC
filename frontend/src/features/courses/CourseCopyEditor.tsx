@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage } from '../../shared/api/client'
+import { useToast } from '../../shared/toast/useToast'
 import type { SessionRequest } from '../auth/AuthProvider'
 import { courseDescriptionLimit, courseTitleLimit } from './courseLimits'
 import type { Course } from './Courses'
@@ -8,6 +9,7 @@ import { EditTextTrigger } from './EditTextTrigger'
 type Field = 'title' | 'description'
 
 export function CourseCopyEditor({ course, courseId, request }: { course: Course; courseId: string; request: SessionRequest }) {
+  const showToast = useToast()
   const [saved, setSaved] = useState(course)
   const [titleInput, setTitleInput] = useState<string | null>(null)
   const [descriptionInput, setDescriptionInput] = useState<string | null>(null)
@@ -51,6 +53,7 @@ export function CourseCopyEditor({ course, courseId, request }: { course: Course
       })
       if (controller.signal.aborted) return
       setSaved(updated)
+      showToast('Изменения курса сохранены.')
       closeFields()
     } catch (cause) {
       if (!controller.signal.aborted) setError(errorMessage(cause))

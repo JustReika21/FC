@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitForElementToBeRemoved, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../src/app/App'
@@ -353,6 +353,58 @@ it('открывает редактор из строки урока, показ
   }))
 })
 
+it('редактирует текстовый блок на странице урока и сохраняет черновик при ошибке', async () => {
+  const lessonPath = '/courses/1/lessons/1'
+  const original = '**Теория** и [ссылка](/courses/1)'
+  const edited = '## Новая теория\n\n    print(1)'
+  const block = { id: 4, type: 'text', position: 1, content: original, default_code: null }
+  let attempts = 0
+  const fetcher = setup(`${lessonPath}/edit`, (path, options) => {
+    if (path === '/courses/1') return json({ id: 1, title: 'Python', author_id: 1 })
+    if (path === lessonPath) return json({ id: 1, title: 'Первый урок', position: 1, contents: [block] })
+    if (path === `${lessonPath}/contents/4` && options.method === 'PATCH') {
+      attempts += 1
+      if (attempts === 1) return json({ detail: 'Не удалось сохранить текст.' }, 500)
+      return json({ ...block, content: edited })
+    }
+    return courseSession(path)
+  })
+
+  const trigger = await screen.findByRole('button', { name: 'Редактировать текстовый блок' })
+  expect(trigger).toHaveProperty('className', 'course-edit-text')
+  expect(trigger).toHaveProperty('textContent', 'Изменить')
+  fireEvent.click(trigger)
+  let form = within(screen.getByRole('form', { name: 'Редактирование текстового блока' }))
+  let field = form.getByRole('textbox', { name: 'Текст' })
+  expect(field).toHaveProperty('value', original)
+  expect(document.activeElement).toBe(field)
+  expect(form.queryByRole('button', { name: 'Сохранить' })).toBeNull()
+  fireEvent.change(field, { target: { value: '   ' } })
+  expect(form.getByRole('button', { name: 'Сохранить' })).toHaveProperty('disabled', true)
+  fireEvent.click(form.getByRole('button', { name: 'Отмена' }))
+  expect(screen.getByRole('link', { name: 'ссылка' }).getAttribute('href')).toBe('/courses/1')
+  expect(attempts).toBe(0)
+
+  const edit = screen.getByRole('button', { name: 'Редактировать текстовый блок' })
+  expect(document.activeElement).toBe(edit)
+  fireEvent.click(edit)
+  form = within(screen.getByRole('form', { name: 'Редактирование текстового блока' }))
+  field = form.getByRole('textbox', { name: 'Текст' })
+  fireEvent.change(field, { target: { value: edited } })
+  fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
+  expect(await form.findByRole('alert')).toHaveProperty('textContent', 'Не удалось сохранить текст.')
+  expect(field).toHaveProperty('value', edited)
+  fireEvent.click(form.getByRole('button', { name: 'Сохранить' }))
+
+  expect(await screen.findByRole('heading', { name: 'Новая теория' })).toBeTruthy()
+  expect(screen.queryByRole('form', { name: 'Редактирование текстового блока' })).toBeNull()
+  expect(fetcher).toHaveBeenCalledWith(`/api/v1${lessonPath}/contents/4`, expect.objectContaining({
+    method: 'PATCH',
+    headers: new Headers({ Authorization: 'Bearer course-token', 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ content: edited }),
+  }))
+})
+
 it('добавляет текстовый блок и задание Python с повтором сохранения после ошибки', async () => {
   const contentsPath = '/courses/5/lessons/30/contents'
   let submissions = 0
@@ -421,6 +473,8 @@ it('добавляет текстовый блок и задание Python с �
 })
 
 it('сохраняет правки задания и открывает страницу тест-кейсов', async () => {
+  const confirm = vi.fn(() => false)
+  vi.stubGlobal('confirm', confirm)
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   Object.defineProperty(HTMLDialogElement.prototype, 'show', {
@@ -455,8 +509,23 @@ it('сохраняет правки задания и открывает стр�
     const save = task.getByRole('button', { name: 'Сохранить' })
     expect(save).toHaveProperty('disabled', true)
     expect(task.queryByRole('button', { name: 'Запустить' })).toBeNull()
-    fireEvent.change(task.getByRole('textbox', { name: 'Условие' }), { target: { value: 'Новое условие.' } })
-    fireEvent.change(task.getByRole('textbox', { name: 'Код — Python' }), { target: { value: 'print(2)' } })
+    const condition = task.getByRole('textbox', { name: 'Условие' })
+    const code = task.getByRole('textbox', { name: 'Код — Python' })
+    const addCases = task.getByRole('link', { name: 'Добавить тест-кейсы' })
+    expect(addCases.getAttribute('href')).toBe(`${taskPath}/edit`)
+
+    fireEvent.change(condition, { target: { value: 'Новое условие.' } })
+    fireEvent.click(addCases)
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('несохранённые изменения'))
+    expect(condition).toHaveProperty('value', 'Новое условие.')
+    fireEvent.change(condition, { target: { value: 'Старое условие.' } })
+    fireEvent.change(code, { target: { value: 'print(2)' } })
+    fireEvent.click(addCases)
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(code).toHaveProperty('value', 'print(2)')
+    expect(screen.getByRole('dialog', { name: 'Задание' })).toBeTruthy()
+
+    fireEvent.change(condition, { target: { value: 'Новое условие.' } })
     fireEvent.click(save)
 
     const card = within(screen.getByRole('figure', { name: 'Задание на Python' }))
@@ -467,9 +536,8 @@ it('сохраняет правки задания и открывает стр�
       headers: new Headers({ Authorization: 'Bearer course-token', 'Content-Type': 'application/json' }),
       body: JSON.stringify({ content: 'Новое условие.', default_code: 'print(2)' }),
     }))
-    const addCases = task.getByRole('link', { name: 'Добавить тест-кейсы' })
-    expect(addCases.getAttribute('href')).toBe(`${taskPath}/edit`)
     fireEvent.click(addCases)
+    expect(confirm).toHaveBeenCalledTimes(2)
     expect(await screen.findByText('Тест-кейсов пока нет.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Добавить тест-кейс' }))
     const form = within(screen.getByRole('form', { name: 'Новый тест-кейс' }))
@@ -834,6 +902,10 @@ it('после регистрации подставляет email и показ
   fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'test-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Войти' }))
   expect(await screen.findByRole('heading', { name: 'Каталог курсов' })).toBeTruthy()
+  const loginToast = await screen.findByText('Вы вошли в аккаунт.')
+  fireEvent.click(within(loginToast.closest('.toast') as HTMLElement).getByRole('button', { name: 'Закрыть уведомление' }))
+  await waitForElementToBeRemoved(loginToast)
+  expect(screen.getByText('Аккаунт создан. Войдите, чтобы продолжить.')).toBeTruthy()
   const profile = screen.getByRole('link', { name: 'Профиль' })
   expect(profile.getAttribute('href')).toBe('/profile/1')
   expect(screen.getByRole('link', { name: 'Создать курс' }).nextElementSibling).toBe(profile)
@@ -850,6 +922,36 @@ it('после регистрации подставляет email и показ
   expect(within(main).queryByText('1', { exact: true })).toBeNull()
   expect(profile.getAttribute('aria-current')).toBe('page')
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/auth/me'))).toHaveLength(1)
+})
+
+it('сохраняет уведомление при переходе и начинает закрывать через две секунды после показа', async () => {
+  setup('/register', path => path === '/auth/register' ? json(null, 201) : undefined)
+  await screen.findByRole('link', { name: 'Войти' })
+  fireEvent.change(screen.getByLabelText('Электронная почта'), { target: { value: 'anna@example.org' } })
+  fireEvent.change(screen.getByLabelText('Имя пользователя'), { target: { value: 'Анна' } })
+  fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: 'test-password' } })
+
+  vi.useFakeTimers()
+  try {
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' })))
+    expect(screen.getByRole('heading', { name: 'Вход' })).toBeTruthy()
+    const message = 'Аккаунт создан. Войдите, чтобы продолжить.'
+    const toast = screen.getByText(message)
+
+    act(() => vi.advanceTimersByTime(1200))
+    await act(async () => fireEvent.click(screen.getByRole('link', { name: '← К каталогу' })))
+    expect(screen.getByRole('heading', { name: 'Каталог курсов' })).toBeTruthy()
+    expect(screen.getByText(message)).toBe(toast)
+
+    act(() => vi.advanceTimersByTime(799))
+    expect(toast.closest('.toast')?.hasAttribute('data-closing')).toBe(false)
+    act(() => vi.advanceTimersByTime(1))
+    expect(toast.closest('.toast')?.hasAttribute('data-closing')).toBe(true)
+    act(() => vi.advanceTimersByTime(240))
+    expect(screen.queryByText(message)).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('оставляет каталог доступным во время восстановления и после ошибки сети', async () => {

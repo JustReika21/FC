@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { errorMessage, post } from '../../shared/api/client'
+import { useToast } from '../../shared/toast/useToast'
 import type { SessionRequest } from '../auth/AuthProvider'
 import { CourseFieldHelp } from '../courses/CourseFieldHelp'
 import { courseLessonLimit } from '../courses/courseLimits'
@@ -17,6 +18,7 @@ export function CreateLessonPage() {
 
 function CreateLessonForm({ courseId, request }: { courseId: string; request: SessionRequest }) {
   const navigate = useNavigate()
+  const showToast = useToast()
   const { result, retry } = useResource<LessonPreview[]>(`/courses/${courseId}/lessons`)
   const [titleInput, setTitleInput] = useState('')
   const [pending, setPending] = useState(false)
@@ -47,7 +49,9 @@ function CreateLessonForm({ courseId, request }: { courseId: string; request: Se
         ...post({ title, position: courseLessonLimit }),
         signal: controller.signal,
       })
-      if (!controller.signal.aborted) navigate(`/courses/${courseId}/edit/`, { replace: true })
+      if (controller.signal.aborted) return
+      showToast('Урок создан.')
+      navigate(`/courses/${courseId}/edit/`, { replace: true })
     } catch (cause) {
       if (!controller.signal.aborted) setError(errorMessage(cause))
     } finally {

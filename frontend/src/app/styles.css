@@ -1,6 +1,7 @@
 @import '@fontsource-variable/inter/standard.css';
 @import './base.css';
 @import './ui.css';
+@import '../shared/toast/toast.css';
 @import '../features/courses/course.css';
 @import '../features/lessons/lesson.css';
 @import '../features/auth/auth.css';

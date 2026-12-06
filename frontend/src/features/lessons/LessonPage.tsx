@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, post } from '../../shared/api/client'
+import { useToast } from '../../shared/toast/useToast'
 import { useAuth, type SessionRequest } from '../auth/AuthProvider'
 import { useResource } from '../courses/useResource'
 import type { LessonPreview } from './CourseLessons'
@@ -19,6 +20,7 @@ function LessonNavigation({ courseId, lesson, request }: { courseId: string; les
   const coursePath = `/courses/${courseId}`
   const { result, retry } = useResource<LessonPreview[]>(`${coursePath}/lessons`)
   const navigate = useNavigate()
+  const showToast = useToast()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
   const inFlight = useRef<AbortController | null>(null)
@@ -47,6 +49,7 @@ function LessonNavigation({ courseId, lesson, request }: { courseId: string; les
       if (!isCompleted(await request<number>(countPath, options))) {
         try {
           await request(`${coursePath}/lessons/${lesson.id}/completed`, { ...post(), ...options })
+          if (!controller.signal.aborted) showToast('Урок пройден.')
         } catch (cause) {
           // При повторной отметке сервер возвращает 400. Сверяем прогресс перед переходом.
           if (!(cause instanceof ApiError && cause.status === 400)) throw cause
