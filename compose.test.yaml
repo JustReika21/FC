@@ -1,5 +1,11 @@
 services:
+  gateway:
+    build:
+      target: production
+
   python-runner:
+    build:
+      target: test
     env_file:
       - .env.test
     devices: !reset []
@@ -16,11 +22,11 @@ services:
       - ./services/course/alembic:/app/alembic
       - ./services/course/tests:/app/tests
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
 
   course-db:
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
 
   lesson:
     build:
@@ -32,11 +38,11 @@ services:
       - ./services/lesson/alembic:/app/alembic
       - ./services/lesson/tests:/app/tests
     ports:
-      - "8002:8000"
+      - "127.0.0.1:8002:8000"
 
   lesson-db:
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
 
   auth:
     build:
@@ -48,12 +54,20 @@ services:
       - ./services/auth/alembic:/app/alembic
       - ./services/auth/tests:/app/tests
     ports:
-      - "8003:8000"
+      - "127.0.0.1:8003:8000"
 
   auth-db:
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
 
   submission:
+    build:
+      target: test
+    env_file:
+      - .env.test
+
+  profile:
+    build:
+      target: test
     env_file:
       - .env.test

@@ -1,41 +1,214 @@
+x-production-service: &production-service
+  restart: always
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-production-image: &production-image
+  <<: *production-service
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:size=32m,mode=1777,noexec,nosuid,nodev
+
+x-production-api: &production-api
+  <<: *production-image
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/openapi.json', timeout=2).close()"
+    interval: 30s
+    timeout: 3s
+    retries: 5
+    start_period: 30s
+
+x-production-db: &production-db
+  <<: *production-service
+  command:
+    - postgres
+    - -c
+    - shared_buffers=${POSTGRES_SHARED_BUFFERS:-32MB}
+    - -c
+    - max_connections=${POSTGRES_MAX_CONNECTIONS:-30}
+    - -c
+    - work_mem=${POSTGRES_WORK_MEM:-2MB}
+
 services:
   gateway:
+    <<: *production-image
+    build:
+      target: production
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
     environment:
-      GATEWAY_SITE: ${API_DOMAIN:?Укажите публичное имя API}
+      GATEWAY_SITE: https://${API_DOMAIN:?Укажите публичный DNS-домен}
+      GATEWAY_AUTH_UPSTREAM: auth-edge:8000
+      GATEWAY_REQUEST_MAX_SIZE: ${GATEWAY_REQUEST_MAX_SIZE:-4MiB}
+      GATEWAY_AUTH_REQUEST_MAX_SIZE: ${GATEWAY_AUTH_REQUEST_MAX_SIZE:-16KiB}
+      GATEWAY_SUBMISSION_REQUEST_MAX_SIZE: ${GATEWAY_SUBMISSION_REQUEST_MAX_SIZE:-2MiB}
+      AUTH_LOGIN_REQUESTS_PER_MINUTE: ${AUTH_LOGIN_REQUESTS_PER_MINUTE:-40}
+      AUTH_REGISTER_REQUESTS_PER_MINUTE: ${AUTH_REGISTER_REQUESTS_PER_MINUTE:-20}
+      AUTH_LOGIN_REQUESTS_PER_CLIENT: ${AUTH_LOGIN_REQUESTS_PER_CLIENT:-10}
+      AUTH_REGISTER_REQUESTS_PER_CLIENT: ${AUTH_REGISTER_REQUESTS_PER_CLIENT:-5}
+      SUBMISSION_RATE_LIMIT_PER_MINUTE: ${SUBMISSION_RATE_LIMIT_PER_MINUTE:-6}
+      GATEWAY_SUBMISSION_REQUESTS_PER_MINUTE: ${GATEWAY_SUBMISSION_REQUESTS_PER_MINUTE:-30}
     ports:
       - "80:80"
       - "443:443"
+    volumes: !override
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+      auth-ingress:
+        ipv4_address: ${AUTH_PROXY_IPV4:-172.30.254.2}
 
   rabbitmq:
+    <<: *production-service
+    hostname: ${RABBITMQ_HOSTNAME:-rabbitmq}
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+      RABBITMQ_NODENAME: rabbit@${RABBITMQ_HOSTNAME:-rabbitmq}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Укажите пользователя RabbitMQ}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Укажите пароль RabbitMQ}
 
   auth:
-    restart: unless-stopped
+    <<: *production-api
+    build:
+      target: production
     environment:
-      AUTH_DB_ADMIN_URL: ${AUTH_DB_ADMIN_URL:?}
+      AUTH_DB_ADMIN_URL: ${AUTH_DB_ADMIN_URL:?Укажите DSN базы auth}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Укажите AMQP URL RabbitMQ}
       REFRESH_COOKIE_SECURE: "true"
+      AUTH_PUBLIC_ORIGIN: https://${API_DOMAIN:?Укажите публичный DNS-домен}
+      FORWARDED_ALLOW_IPS: ${AUTH_PROXY_IPV4:-172.30.254.2}
+    networks:
+      default:
+      auth-ingress:
+        aliases: [auth-edge]
 
   course:
-    restart: unless-stopped
+    <<: *production-api
+    build:
+      target: production
     environment:
-      COURSE_DB_ADMIN_URL: ${COURSE_DB_ADMIN_URL:?}
-      RABBITMQ_URL: ${RABBITMQ_URL:?}
+      COURSE_DB_ADMIN_URL: ${COURSE_DB_ADMIN_URL:?Укажите DSN базы course}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Укажите AMQP URL RabbitMQ}
 
   lesson:
-    restart: unless-stopped
+    <<: *production-api
+    build:
+      target: production
     environment:
-      LESSON_DB_ADMIN_URL: ${LESSON_DB_ADMIN_URL:?}
-      RABBITMQ_URL: ${RABBITMQ_URL:?}
+      LESSON_DB_ADMIN_URL: ${LESSON_DB_ADMIN_URL:?Укажите DSN базы lesson}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Укажите AMQP URL RabbitMQ}
 
   submission:
-    restart: unless-stopped
+    <<: *production-api
+    build:
+      target: production
     environment:
-      SUBMISSION_DB_ADMIN_URL: ${SUBMISSION_DB_ADMIN_URL:?}
-      RABBITMQ_URL: ${RABBITMQ_URL:?}
+      SUBMISSION_DB_ADMIN_URL: ${SUBMISSION_DB_ADMIN_URL:?Укажите DSN базы submission}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Укажите AMQP URL RabbitMQ}
+      SUBMISSION_RUNNER_READY_URL: http://python-runner:8000/readyz
+      SUBMISSION_MAX_PENDING: ${SUBMISSION_MAX_PENDING:-4}
+      SUBMISSION_TIMEOUT_SECONDS: ${SUBMISSION_TIMEOUT_SECONDS:-600}
+
+  profile:
+    <<: *production-api
+    build:
+      target: production
+    environment:
+      PROFILE_DB_ADMIN_URL: ${PROFILE_DB_ADMIN_URL:?Укажите DSN базы profile}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Укажите AMQP URL RabbitMQ}
 
   python-runner:
+    <<: *production-image
+    build:
+      target: production
+    devices: !reset []
+    user: ${RUNNER_DOCKER_UID:?Укажите UID пользователя rootless Docker}:${RUNNER_DOCKER_GID:?Укажите GID пользователя rootless Docker}
     environment:
-      RABBITMQ_URL: ${RABBITMQ_URL:?}
-    command: ["uvicorn", "python_runner.main:app", "--host", "0.0.0.0", "--port", "8000"]
+      RABBITMQ_URL: ${RABBITMQ_URL:?Укажите AMQP URL RabbitMQ}
+      HOME: /tmp
+      PYTHON_RUNNER_EXECUTION_ENABLED: "true"
+      PYTHON_RUNNER_BACKEND: gvisor
+      PYTHON_RUNNER_DOCKER_SOCKET: /run/runner-docker/docker.sock
+      PYTHON_RUNNER_GVISOR_RUNTIME: runsc
+      PYTHON_RUNNER_GVISOR_IMAGE: ${PYTHON_RUNNER_GVISOR_IMAGE:-docker.io/library/python@sha256:d712121441a48a45f8452726ccc9fcf7094d8da24ccc2a588bea02fe18d3fb91}
+      PYTHON_RUNNER_GVISOR_CPUS: ${PYTHON_RUNNER_GVISOR_CPUS:-0.5}
+    volumes:
+      - type: bind
+        source: ${RUNNER_DOCKER_SOCKET_DIR:?Укажите каталог сокета rootless Docker}
+        target: /run/runner-docker
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      lesson:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=2).close()"
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
+
+  course-db:
+    <<: *production-db
+    environment:
+      POSTGRES_DB: ${COURSE_DB_ADMIN_NAME:?Укажите имя базы course}
+      POSTGRES_USER: ${COURSE_DB_ADMIN_USER:?Укажите пользователя базы course}
+      POSTGRES_PASSWORD: ${COURSE_DB_ADMIN_PASSWORD:?Укажите пароль базы course}
+
+  lesson-db:
+    <<: *production-db
+    environment:
+      POSTGRES_DB: ${LESSON_DB_ADMIN_NAME:?Укажите имя базы lesson}
+      POSTGRES_USER: ${LESSON_DB_ADMIN_USER:?Укажите пользователя базы lesson}
+      POSTGRES_PASSWORD: ${LESSON_DB_ADMIN_PASSWORD:?Укажите пароль базы lesson}
+
+  auth-db:
+    <<: *production-db
+    environment:
+      POSTGRES_DB: ${AUTH_DB_ADMIN_NAME:?Укажите имя базы auth}
+      POSTGRES_USER: ${AUTH_DB_ADMIN_USER:?Укажите пользователя базы auth}
+      POSTGRES_PASSWORD: ${AUTH_DB_ADMIN_PASSWORD:?Укажите пароль базы auth}
+
+  submission-db:
+    <<: *production-db
+    environment:
+      POSTGRES_DB: ${SUBMISSION_DB_ADMIN_NAME:?Укажите имя базы submission}
+      POSTGRES_USER: ${SUBMISSION_DB_ADMIN_USER:?Укажите пользователя базы submission}
+      POSTGRES_PASSWORD: ${SUBMISSION_DB_ADMIN_PASSWORD:?Укажите пароль базы submission}
+
+  profile-db:
+    <<: *production-db
+    environment:
+      POSTGRES_DB: ${PROFILE_DB_ADMIN_NAME:?Укажите имя базы profile}
+      POSTGRES_USER: ${PROFILE_DB_ADMIN_USER:?Укажите пользователя базы profile}
+      POSTGRES_PASSWORD: ${PROFILE_DB_ADMIN_PASSWORD:?Укажите пароль базы profile}
+
+secrets:
+  jwt_private:
+    file: ${JWT_KEYS_DIR:?Укажите каталог production-ключей JWT}/jwt-private.pem
+
+networks:
+  auth-ingress:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${AUTH_INGRESS_SUBNET:-172.30.254.0/29}
+
+volumes:
+  caddy-config:

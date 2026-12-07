@@ -1,6 +1,7 @@
 """Relay test inputs and measure the unprivileged process inside the guest."""
 
 import os
+import signal
 import struct
 import subprocess
 import sys
@@ -10,6 +11,7 @@ REQUEST_HEADER = struct.Struct('!?I')
 WORKER_RESULT_HEADER = struct.Struct('!iI')
 RESULT_HEADER = struct.Struct('!?iQI')
 OUTPUT_LIMIT_EXIT_CODE = 120
+GVISOR_READY = b'FCG1'
 
 
 def peak_memory_bytes(pid):
@@ -47,7 +49,15 @@ def relay_result(child, channel, limit):
 def serve():
     stdin = sys.stdin.buffer
     channel = sys.stdout.buffer
-    worker_script, source_size, output_limit = sys.argv[1:]
+    worker_script, source_size, output_limit, *sandbox_lifetime = sys.argv[1:]
+    if sandbox_lifetime:
+        if not os.path.isfile('/proc/gvisor/kernel_is_gvisor'):
+            raise RuntimeError('Не удалось подтвердить запуск в gVisor')
+        # A disconnected runner must not leave the sandbox alive indefinitely.
+        signal.signal(signal.SIGALRM, lambda _signum, _frame: os._exit(124))
+        signal.alarm(int(sandbox_lifetime[0]))
+        channel.write(GVISOR_READY)
+        channel.flush()
     source_length = int(source_size)
     source = stdin.read(source_length)
     if len(source) != source_length:

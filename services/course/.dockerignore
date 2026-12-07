@@ -1,48 +1,16 @@
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-*.pdb
-
-# Virtual envs
-.venv/
-venv/
-env/
-
-# Test / cache
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-
-# Logs
-*.log
-
-# IDE
-.vscode/
-.idea/
-
-# OS
-.DS_Store
-
-# Git
-.git/
-.gitignore
-
-# Docker artifacts
-Dockerfile
-docker-compose.yml
-
-# Local env files (usually secret)
-.env
-.env.*
-
-# Build artifacts
-dist/
-build/
-*.egg-info/
-
-# Alembic cache (optional)
-alembic/versions/__pycache__/
+**
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!alembic/
+!alembic/**
+!src/
+!src/**
+!tests/
+!tests/**
+**/__pycache__/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12

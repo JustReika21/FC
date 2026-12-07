@@ -8,6 +8,7 @@ import jwt
 from platform_identity import access_identity, decode_token
 from auth.database.models import User
 from auth.exc.exceptions import InvalidToken, TokenExpired
+from auth.schemas.validators import PASSWORD_BCRYPT_MAX_BYTES
 from auth.settings import settings
 
 TOKEN_TYPE_FIELD = 'type'
@@ -81,4 +82,9 @@ def hash_password(password: str) -> bytes:
 
 
 def validate_password(password: str, hashed_password: bytes) -> bool:
-    return bcrypt.checkpw(password.encode(), hashed_password)
+    try:
+        encoded = password.encode('utf-8')
+    except UnicodeEncodeError:
+        return False
+    # Старые версии bcrypt учитывали только первые 72 байта при создании хеша.
+    return bcrypt.checkpw(encoded[:PASSWORD_BCRYPT_MAX_BYTES], hashed_password)

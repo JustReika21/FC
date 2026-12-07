@@ -36,8 +36,14 @@ Dockerfile
 compose.yaml
 
 # Local env files (usually secret)
-.env.dev
+.env
 .env.*
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+jwt/
 
 # Build artifacts
 dist/

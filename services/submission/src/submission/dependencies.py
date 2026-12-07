@@ -9,6 +9,7 @@ from submission.clients.lesson_client import LessonClient
 from submission.database.db import async_session
 from submission.repositories.submission_repository import SubmissionRepository
 from submission.schemas.schemas import CurrentUser
+from submission.services.admission import SubmissionAdmission
 from submission.services.submission_service import SubmissionService
 from submission.rabbitmq.event_repository import SubmissionEventRepository
 from submission.rabbitmq.event_service import SubmissionEventService
@@ -34,20 +35,26 @@ def create_submission_dispatcher(session: AsyncSession) -> SubmissionDispatcher:
 
 
 def get_submission_producer(conn: HTTPConnection) -> SubmissionProducer:
-    return SubmissionProducer(conn.app.state.rabbit.submission_exchange)
+    rabbit = conn.app.state.rabbit
+    return SubmissionProducer(rabbit.submission_exchange, rabbit.submission_queue)
 
 
 def get_lesson_client(conn: HTTPConnection) -> LessonClient:
     return LessonClient(conn.app.state.http_client)
 
 
+def get_submission_admission(conn: HTTPConnection) -> SubmissionAdmission:
+    return conn.app.state.submission_admission
+
+
 def get_submission_service(
         db: AsyncSession = Depends(get_session),
         lesson_client: LessonClient = Depends(get_lesson_client),
         producer: SubmissionProducer = Depends(get_submission_producer),
+        admission: SubmissionAdmission = Depends(get_submission_admission),
 ) -> SubmissionService:
     repository = SubmissionRepository(db)
-    return SubmissionService(repository, lesson_client, producer)
+    return SubmissionService(repository, lesson_client, producer, admission)
 
 
 async def get_current_user(identity: Identity = Depends(authenticated_user)) -> CurrentUser:

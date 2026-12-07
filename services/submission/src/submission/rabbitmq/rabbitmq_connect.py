@@ -25,7 +25,7 @@ class RabbitMQ:
 
     async def connect(self) -> None:
         self.connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
-        self.channel = await self.connection.channel()
+        self.channel = await self.connection.channel(publisher_confirms=True, on_return_raises=True)
         await self._declare_exchanges()
         await self._declare_queues()
         await self._bind_queues()

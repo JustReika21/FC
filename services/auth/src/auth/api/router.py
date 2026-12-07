@@ -1,4 +1,5 @@
 from auth.settings import settings
+from auth.api.request_guard import protect_auth_mutation
 from auth.dependencies import get_user_service
 from auth.schemas.schemas import TokenInfo, UserCreate, UserLogin, UserRead
 from auth.services.service import UserService
@@ -24,6 +25,7 @@ REFRESH_COOKIE = dict(
 @auth_router.post(
     '/register',
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(protect_auth_mutation)],
 )
 async def user_create_view(
         data: UserCreate,
@@ -35,7 +37,8 @@ async def user_create_view(
 @auth_router.post(
     '/login',
     status_code=status.HTTP_200_OK,
-    response_model=TokenInfo
+    response_model=TokenInfo,
+    dependencies=[Depends(protect_auth_mutation)],
 )
 async def user_login(
         data: UserLogin,
@@ -57,6 +60,7 @@ async def user_login(
 @auth_router.post(
     '/logout',
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(protect_auth_mutation)],
 )
 async def user_logout(
         request: Request,
@@ -87,7 +91,8 @@ async def get_current_user(
 @auth_router.post(
     '/refresh',
     status_code=status.HTTP_200_OK,
-    response_model=TokenInfo
+    response_model=TokenInfo,
+    dependencies=[Depends(protect_auth_mutation)],
 )
 async def refresh_jwt(
         request: Request,

@@ -1,15 +1,19 @@
 import asyncio
 import json
+import logging
 import time
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
+from python_runner.exc.exceptions import OutputLimitExceeded, SandboxCleanupError
 from python_runner.execution.function_input import parse_function_arguments
-from python_runner.execution.microsandbox_backend import (
-    MicrosandboxBackend, OutputLimitExceeded, SandboxCleanupError,
-)
+from python_runner.execution.gvisor_backend import GVisorBackend
+from python_runner.execution.microsandbox_backend import MicrosandboxBackend
 from python_runner.schemas.schemas import JudgeResult, ProcessResult, TestCase, WrongAnswerDetails
 from python_runner.settings import settings
+
+
+logger = logging.getLogger(__name__)
 
 
 class SandboxSession(Protocol):
@@ -23,16 +27,25 @@ class SandboxBackend(Protocol):
 
 class PythonCodeRunner:
     def __init__(self, backend: SandboxBackend | None = None):
-        self.backend = backend if backend is not None else MicrosandboxBackend()
+        if backend is None:
+            backend = GVisorBackend() if settings.PYTHON_RUNNER_BACKEND == 'gvisor' else MicrosandboxBackend()
+        self.backend = backend
         self._available = True
         self._execution_lock = asyncio.Lock()
+
+    async def ready(self) -> bool:
+        if not self._available:
+            return False
+        if isinstance(self.backend, GVisorBackend):
+            return await self.backend.ready()
+        return True
 
     async def check_runtime(self) -> None:
         async with self.backend.open(b'print(input())') as sandbox:
             async with asyncio.timeout(settings.PYTHON_RUNNER_PER_TEST_TIMEOUT_SECONDS):
                 probe = await sandbox.run(b'runner-ready\n')
             if probe.exit_code != 0 or probe.stdout != b'runner-ready\n' or probe.memory_bytes <= 0:
-                raise RuntimeError('Microsandbox не прошёл проверку стандартного ввода и вывода')
+                raise RuntimeError('Песочница не прошла проверку стандартного ввода и вывода')
 
     async def run(self, code: str, test_cases: list[dict]) -> JudgeResult:
         async with self._execution_lock:
@@ -51,6 +64,7 @@ class PythonCodeRunner:
                 return await self._judge(sandbox, tests)
         except SandboxCleanupError:
             self._available = False
+            logger.exception('Не удалось освободить ресурсы песочницы Python')
         return JudgeResult(status='system_error', error_message='Сервис выполнения кода недоступен')
 
     @staticmethod

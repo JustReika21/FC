@@ -1,8 +1,9 @@
 from sqlalchemy.exc import IntegrityError
 
-from submission.exc.exceptions import SubmissionNotFound, SubmissionUpdateError
+from submission.exc.exceptions import SubmissionUpdateError
 from submission.rabbitmq.event_repository import SubmissionEventRepository
 from submission.schemas.schemas import SubmissionResultUpdate
+from submission.settings import settings
 
 
 class SubmissionEventService:
@@ -19,15 +20,9 @@ class SubmissionEventService:
             submission_id: int,
             result: SubmissionResultUpdate,
     ) -> None:
-        submission = await self.repo.get_submission(submission_id)
-        if not submission:
-            raise SubmissionNotFound('Решение не найдено')
-
-        updated_submission = await self.repo.update_result(submission, result)
-
         try:
+            await self.repo.update_result(submission_id, result, settings.submission_cutoff())
             await self.db.commit()
-            await self.db.refresh(updated_submission)
-        except IntegrityError:
+        except IntegrityError as exc:
             await self.db.rollback()
-            raise SubmissionUpdateError('Произошла ошибка при обновлении решения')
+            raise SubmissionUpdateError('Произошла ошибка при обновлении решения') from exc

@@ -1,0 +1,4 @@
+**
+!Caddyfile
+!rate_limits/
+!rate_limits/*.caddy

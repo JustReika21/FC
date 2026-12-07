@@ -28,9 +28,12 @@ build/
 # ===============================
 # Environment variables
 # ===============================
-.env.dev
+.env
 .env.*
 !.env.example
+!.env.dev.example
+!.env.test.example
+!.env.prod.example
 
 # ===============================
 # Logs
@@ -58,6 +61,7 @@ alembic/versions/__pycache__/
 .coverage.*
 htmlcov/
 .junit.xml
+/.playwright-mcp/
 
 # ===============================
 # IDEs
@@ -77,6 +81,7 @@ Thumbs.db
 # Docker
 # ===============================
 docker-compose.override.yml
+/fc-images-*.tar.gz
 
 # ===============================
 # Temporary / misc

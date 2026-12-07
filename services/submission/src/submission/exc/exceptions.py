@@ -6,6 +6,18 @@ class SubmissionCreationError(SubmissionException):
     pass
 
 
+class SubmissionSourceTooLarge(SubmissionException):
+    pass
+
+
+class SubmissionUnavailable(SubmissionException):
+    pass
+
+
+class SubmissionPublicationError(SubmissionUnavailable):
+    pass
+
+
 class SubmissionAccessDenied(SubmissionException):
     pass
 

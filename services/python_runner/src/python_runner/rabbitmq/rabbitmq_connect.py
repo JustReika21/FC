@@ -25,10 +25,20 @@ class RabbitMQ:
     async def connect(self) -> None:
         self.connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
         self.channel = await self.connection.channel()
+        await self.channel.set_qos(prefetch_count=1)
 
         await self._declare_exchanges()
         await self._declare_queues()
         await self._bind_queues()
+
+    @property
+    def ready(self) -> bool:
+        return (
+            self.connection is not None
+            and self.connection.connected.is_set()
+            and self.channel is not None
+            and not self.channel.is_closed
+        )
 
     async def close(self) -> None:
         if self.connection is not None and not self.connection.is_closed:

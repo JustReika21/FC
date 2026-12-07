@@ -10,6 +10,7 @@ from sqlalchemy import (
     Integer,
     JSON,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -61,5 +62,10 @@ class Submission(Base):
             'user_id',
             'lesson_content_id',
             'created_at',
+        ),
+        Index(
+            'ix_submission_running_created',
+            'created_at',
+            postgresql_where=text("status = 'RUNNING'"),
         ),
     )

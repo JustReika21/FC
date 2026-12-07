@@ -1,7 +1,10 @@
-from sqlalchemy import delete, select
+from datetime import datetime
+
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from submission.database.models import Status, Submission
+from submission.repositories.submission_repository import RUNNING_SUBMISSIONS
 from submission.schemas.schemas import SubmissionResultUpdate
 
 
@@ -13,19 +16,17 @@ class SubmissionEventRepository:
         stmt = delete(Submission).where(Submission.lesson_id == lesson_id)
         await self.db.execute(stmt)
 
-    async def get_submission(self, submission_id: int) -> Submission:
-        stmt = select(Submission).where(Submission.id == submission_id)
-        return await self.db.scalar(stmt)
-
     async def update_result(
             self,
-            submission: Submission,
+            submission_id: int,
             result: SubmissionResultUpdate,
-    ) -> Submission | None:
+            cutoff: datetime | None,
+    ) -> None:
         fields = result.model_dump(exclude_unset=True)
         fields['wrong_answer_details'] = (
             fields.get('wrong_answer_details') if result.status == Status.WRONG_ANSWER else None
         )
-        for field, value in fields.items():
-            setattr(submission, field, value)
-        return submission
+        stmt = update(Submission).where(Submission.id == submission_id, RUNNING_SUBMISSIONS)
+        if cutoff is not None:
+            stmt = stmt.where(Submission.created_at > cutoff)
+        await self.db.execute(stmt.values(**fields))

@@ -15,6 +15,8 @@ services:
       - "127.0.0.1:15672:15672"
 
   course:
+    build:
+      target: development
     env_file:
       - .env.dev
     volumes:
@@ -22,9 +24,11 @@ services:
       - ./services/course/alembic:/app/alembic
       - ./services/course/covers:/app/covers
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
 
   lesson:
+    build:
+      target: development
     env_file:
       - .env.dev
     volumes:
@@ -34,33 +38,41 @@ services:
       - "127.0.0.1:8002:8000"
 
   auth:
+    build:
+      target: development
     env_file:
       - .env.dev
     volumes:
       - ./services/auth/src:/app/src
       - ./services/auth/alembic:/app/alembic
     ports:
-      - "8003:8000"
+      - "127.0.0.1:8003:8000"
 
   submission:
+    build:
+      target: development
     env_file:
       - .env.dev
     volumes:
       - ./services/submission/src:/app/src
       - ./services/submission/alembic:/app/alembic
     ports:
-      - "8004:8000"
+      - "127.0.0.1:8004:8000"
 
   profile:
+    build:
+      target: development
     env_file:
       - .env.dev
     volumes:
       - ./services/profile/src:/app/src
       - ./services/profile/alembic:/app/alembic
     ports:
-      - "8005:8000"
+      - "127.0.0.1:8005:8000"
 
   python-runner:
+    build:
+      target: development
     env_file:
       - .env.dev
     devices: !reset []
@@ -69,20 +81,20 @@ services:
 
   course-db:
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
 
   lesson-db:
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
 
   auth-db:
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
 
   submission-db:
     ports:
-      - "5436:5432"
+      - "127.0.0.1:5436:5432"
 
   profile-db:
     ports:
-      - "5437:5432"
+      - "127.0.0.1:5437:5432"

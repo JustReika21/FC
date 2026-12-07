@@ -1,7 +1,8 @@
 from pathlib import Path
 
-from auth.schemas.schemas import AuthBase
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from auth.schemas.schemas import AuthBase
 
 
 ACCESS_TOKEN_TTL = 15
@@ -19,6 +20,7 @@ class Settings(BaseSettings):
     RABBITMQ_URL: str = 'amqp://default:default@rabbitmq:5672/default'
 
     refresh_cookie_secure: bool = False
+    auth_public_origin: str = ''
     jwt_signing_kid: str = 'primary'
     auth_jwt: AuthJWT = AuthJWT()
 

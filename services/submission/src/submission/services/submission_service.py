@@ -3,7 +3,12 @@ from sqlalchemy.exc import IntegrityError
 from submission.clients.lesson_client import LessonClient
 
 from submission.database.models import Submission
-from submission.exc.exceptions import SubmissionCreationError, SubmissionNotFound
+from submission.exc.exceptions import (
+    SubmissionCreationError,
+    SubmissionNotFound,
+    SubmissionPublicationError,
+    SubmissionUnavailable,
+)
 from submission.repositories.submission_repository import SubmissionRepository
 from submission.schemas.schemas import (
     CurrentUser,
@@ -12,6 +17,7 @@ from submission.schemas.schemas import (
     SubmissionRead,
 )
 from submission.rabbitmq.producer import SubmissionProducer
+from submission.services.admission import SubmissionAdmission
 
 
 class SubmissionService:
@@ -20,11 +26,13 @@ class SubmissionService:
             repo: SubmissionRepository,
             lesson_client: LessonClient,
             producer: SubmissionProducer,
+            admission: SubmissionAdmission,
     ):
         self.repo = repo
         self.db = repo.db
         self.lesson_client = lesson_client
         self.producer = producer
+        self.admission = admission
 
     async def get_submission(self, submission_id: int, user: CurrentUser) -> SubmissionRead:
         submission = await self.repo.get_owned_submission(submission_id, user.id)
@@ -53,7 +61,18 @@ class SubmissionService:
             user: CurrentUser,
             authorization: str,
     ) -> SubmissionRead:
+        self.admission.validate_request(data)
         await self.lesson_client.has_access_to_lesson(course_id, lesson_id, lesson_content_id, authorization)
+        deadline_seconds = None
+        if self.admission.requires_runner:
+            await self.admission.require_ready_runner()
+            limit = self.admission.settings.SUBMISSION_MAX_PENDING
+            await self.producer.require_queue_capacity(limit)
+            if not await self.repo.try_admit_pending(limit):
+                await self.db.rollback()
+                raise SubmissionUnavailable('Не удалось принять решение на проверку. Попробуйте позже')
+            deadline_seconds = self.admission.settings.SUBMISSION_TIMEOUT_SECONDS
+
         last_attempt = await self.repo.get_last_attempt(lesson_content_id, user.id)
 
         raw_submission = Submission(
@@ -65,26 +84,26 @@ class SubmissionService:
         )
 
         submission = self.repo.create_submission(raw_submission)
-        saved_submission = await self._save_submission(submission)
-
-        validated_submission = SubmissionRead.model_validate(saved_submission)
-        await self.producer.publish(
-            f'submission.created.{data.language}',
-            message={
-                'submission_id': saved_submission.id,
-                'code': saved_submission.code,
-                'lesson_id': saved_submission.lesson_id,
-                'lesson_content_id': saved_submission.lesson_content_id,
-            },
-        )
-        return validated_submission
-
-
-    async def _save_submission(self, submission: Submission) -> Submission:
         try:
             await self.db.commit()
-            await self.db.refresh(submission)
-            return submission
-        except IntegrityError:
+        except IntegrityError as exc:
             await self.db.rollback()
-            raise SubmissionCreationError('Произошла ошибка при создании решения')
+            raise SubmissionCreationError('Произошла ошибка при создании решения') from exc
+
+        try:
+            await self.producer.publish(
+                f'submission.created.{data.language}',
+                message={
+                    'submission_id': submission.id,
+                    'code': submission.code,
+                    'lesson_id': submission.lesson_id,
+                    'lesson_content_id': submission.lesson_content_id,
+                },
+                deadline_seconds=deadline_seconds,
+            )
+        except SubmissionPublicationError as exc:
+            await self.repo.fail_pending(submission.id, str(exc))
+            await self.db.commit()
+            raise
+
+        return SubmissionRead.model_validate(submission)

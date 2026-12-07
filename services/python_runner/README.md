@@ -1,14 +1,14 @@
 # Python runner
 
 Runner получает `submission.created.python` из RabbitMQ, запрашивает тесты у
-`lesson` и публикует `submission.result`. Microsandbox 0.7.16 запускает отдельную
-Linux microVM на каждое решение. Супервизор внутри VM запускает один процесс
-Python на решение, а процесс компилирует исходник один раз. Runner передаёт
-тесты по одному через общий канал Microsandbox и останавливается на первом провале.
+`lesson` и публикует `submission.result`. На FirstVDS для каждой отправки запускается
+отдельная песочница gVisor. Нативный сценарий использует отдельную Linux microVM
+Microsandbox. Супервизор запускает один процесс Python на отправку и компилирует
+исходник один раз. Runner передаёт тесты по одному и останавливается на первом провале.
 `failed_test_position` содержит позицию первого проваленного теста, заданную в lesson.
 
 Образ Python 3.14 закреплён по OCI digest для `arm64` и `amd64`.
-VM стартует с 1 vCPU, 256 MiB памяти, 32 MiB RAM-диском для изменений
+MicroVM Microsandbox стартует с 1 vCPU, 256 MiB памяти, 32 MiB RAM-диском для изменений
 файловой системы и отключённой сетью. Процесс решения работает от `nobody`
 с лимитом в один процесс для этого пользователя. Параллельные процессы и потоки
 в коде решения могут получить отказ из-за лимита процессов. Runner применяет
@@ -84,25 +84,18 @@ Apple Hypervisor, на Linux процессу нужен доступ на чт�
 не подписывается на очередь. Пока нативный runner остановлен, новые
 решения остаются в очереди.
 
-## Docker Compose на Linux с KVM
+## Production на FirstVDS
 
-Базовый `compose.yaml` передаёт runner устройство `/dev/kvm`. Dev- и test-файлы
-снимают проброс устройства и выключают исполнение, чтобы стек запускался на M1.
-Uvicorn стартует из Dockerfile. В Linux runner проверяет загрузку VM
-до подписки на очередь.
+Production-стек использует gVisor Systrap и отдельный Docker-демон в режиме rootless. Он доступен worker через локальный Unix-сокет. Учётная запись демона предназначена только для песочниц. Ей нельзя давать доступ к основному Docker-сокету, файлам приложения, ключам или резервным копиям. Настройка Linux и подготовка образа описаны в [инструкции выкладки](../../README.md#production-на-firstvds).
 
-Для развёртывания используй базовый Compose на Linux-хосте с KVM и передай
-сервисам их рабочее окружение, в частности `RABBITMQ_URL` для runner,
-через `env_file` в конфигурации развёртывания. Runner обращается к lesson по
-внутреннему адресу `http://lesson:8000/api/v1/lessons`.
-[Unit-файл](deploy/python-runner.service) для запуска вне Compose использует
-тот же адрес по умолчанию. Если DNS-имя `lesson` недоступно с хоста, задай
-`LESSON_SERVICE_ORIGIN` с внутренней схемой, хостом и портом lesson.
+Для отправки создаётся отдельный контейнер с явно заданным рантаймом runsc, закрытой сетью и корневой файловой системой только для чтения. Исходник и stdin передаются через подключённые потоки. Код запускается от непривилегированного пользователя внутри песочницы. Supervisor подтверждает gVisor до получения исходника. Worker проверяет rootless Docker и поддержку лимитов cgroup при запуске, а также пробует выполнить небольшую программу до подписки на очередь. Для каждой доставки брокер ждёт завершения обработки перед выдачей следующей.
 
-Gateway должен исключать из публичной маршрутизации
-`/api/v1/lessons/{lesson_id}/contents/{lesson_content_id}/test_cases/all`. В production приложения backend должны
-получать запросы только из закрытой сети, а инфраструктурные порты, включая
-RabbitMQ, должны быть доступны только доверенным клиентам.
+- `PYTHON_RUNNER_GVISOR_IMAGE` принимает имя образа с OCI digest. Образ нужно заранее загрузить в отдельный rootless Docker.
+- `PYTHON_RUNNER_GVISOR_CPUS` задаёт квоту CPU. Начальное значение для 1 vCPU — `0.5`. Лимит памяти задаёт `PYTHON_RUNNER_MEMORY_MIB`.
+- `GET /readyz` доступен в сети Compose. Он показывает, готов ли worker принимать задачи, включая доступность брокера и сокета rootless Docker. Публичный шлюз этот маршрут не передаёт.
+- Подключение к lesson задаёт `LESSON_SERVICE_ORIGIN`. Полный набор тестов runner получает через закрытый маршрут `/api/v1/lessons/{lesson_id}/contents/{lesson_content_id}/test_cases/all`.
+
+Базовый Compose и нативный сценарий разработки с Microsandbox используют прежний backend. На Linux для него нужен доступ на чтение и запись к `/dev/kvm`. Для отдельного Linux worker есть [пример systemd](deploy/python-runner.service).
 
 ## Проверка
 
@@ -110,15 +103,21 @@ RabbitMQ, должны быть доступны только доверенны
 
 ```sh
 uv run --locked pytest tests/unit
-RUN_MICROSANDBOX_TESTS=1 uv run --locked pytest tests/integration
+RUN_MICROSANDBOX_TESTS=1 uv run --locked pytest tests/integration/test_microsandbox.py
 ```
 
-Перед публичным запуском повтори интеграционные тесты на Linux/KVM и
-выполни проверку всего стека. Создай тестовое задание с известным stdin
+На Linux с выделенным rootless Docker и уже загруженным образом Python можно проверить реальный запуск gVisor. Тест использует тот же протокол, что и worker. Выполни его под учётной записью, у которой есть доступ к сокету демона:
+
+```sh
+PYTHON_RUNNER_DOCKER_SOCKET=/var/lib/fc-runner/engine/docker.sock RUN_GVISOR_TESTS=1 \
+  uv run --locked pytest tests/integration/test_gvisor.py
+```
+
+Перед публичным запуском проверь весь стек на целевом VPS с настроенным gVisor. Создай тестовое задание с известным stdin
 и stdout. Отправь два решения от зачисленного пользователя через
 `POST /api/v1/courses/{course_id}/lessons/{lesson_id}/contents/{content_id}/submissions`,
 одно правильное и одно с неверным ответом.
 В тестовой БД submission по полученным ID проверь, что обработчик событий
 сменил `running` на `accepted` и `wrong_answer`. После запуска проверь
-журнал runner на ошибки очистки microVM. При такой ошибке runner перестаёт
-выделять новые VM до перезапуска.
+журнал runner на ошибки очистки песочницы. При такой ошибке runner перестаёт
+выделять новые песочницы до перезапуска.

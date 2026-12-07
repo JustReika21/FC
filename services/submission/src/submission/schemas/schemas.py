@@ -65,6 +65,13 @@ class SubmissionResultUpdate(SubmissionBase):
     failed_test_position: int | None = None
     wrong_answer_details: WrongAnswerDetails | None = None
 
+    @field_validator('status')
+    @classmethod
+    def require_terminal_status(cls, status: Status) -> Status:
+        if status == Status.RUNNING:
+            raise ValueError('Результат проверки должен содержать конечный статус')
+        return status
+
 
 class CurrentUser(SubmissionBase):
     id: int

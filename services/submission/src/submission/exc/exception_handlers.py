@@ -5,13 +5,25 @@ from submission.exc.exceptions import (
     SubmissionAccessDenied,
     SubmissionLessonNotFound,
     SubmissionLessonServiceError, LessonClientError, SubmissionCreationError,
-    SubmissionNotFound, SubmissionUpdateError,
+    SubmissionNotFound, SubmissionSourceTooLarge,
+    SubmissionUnavailable, SubmissionUpdateError,
 )
 
 
 def submission_creation_error(request: Request, exc: SubmissionCreationError):
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
+        content={'message': str(exc)},
+    )
+
+
+def submission_source_too_large(request: Request, exc: SubmissionSourceTooLarge):
+    return JSONResponse(status_code=413, content={'message': str(exc)})
+
+
+def submission_unavailable(request: Request, exc: SubmissionUnavailable):
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         content={'message': str(exc)},
     )
 
@@ -59,6 +71,9 @@ def submission_update_error(request: Request, exc: SubmissionUpdateError):
 
 
 def register_submission_exception_handlers(app):
+    app.add_exception_handler(SubmissionCreationError, submission_creation_error)
+    app.add_exception_handler(SubmissionSourceTooLarge, submission_source_too_large)
+    app.add_exception_handler(SubmissionUnavailable, submission_unavailable)
     app.add_exception_handler(SubmissionAccessDenied, submission_access_denied)
     app.add_exception_handler(SubmissionLessonNotFound, submission_lesson_not_found)
     app.add_exception_handler(SubmissionLessonServiceError, submission_lesson_service_error)

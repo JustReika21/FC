@@ -1,23 +1,72 @@
+{
+	servers {
+		protocols h1 h2
+		strict_sni_host on
+	}
+}
+
+(limit_api_body) {
+	request_body {args[0]} {
+		max_size {$GATEWAY_REQUEST_MAX_SIZE:4MiB}
+	}
+}
+
+(api_rate_limit) {
+	rate_limit {
+		zone {args[0]}_by_ip {
+			key {remote_host}
+			ipv6_prefix 64
+			window 1m
+			events {args[1]}
+		}
+	}
+	# A request rejected by the IP limit must not consume the shared quota.
+	rate_limit {
+		zone {args[0]}_total {
+			key global
+			window 1m
+			events {args[2]}
+		}
+	}
+}
+
 {$GATEWAY_SITE:http://:8080} {
 	route {
+		header {
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy strict-origin-when-cross-origin
+		}
 		request_header -X-User-ID
 		request_header -X-User-Role
+
+		@auth_path path /api/v1/auth/*
+		header @auth_path Cache-Control no-store
+
+		@submission_post {
+			method POST
+			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+/contents/[0-9]+/submissions$
+		}
+		import rate_limits/*.caddy
 
 		@auth_post {
 			method POST
 			path_regexp ^/api/v1/auth/(register|login|refresh|logout)$
 		}
-		reverse_proxy @auth_post auth:8000
+		request_body @auth_post {
+			max_size {$GATEWAY_AUTH_REQUEST_MAX_SIZE:16KiB}
+		}
+		reverse_proxy @auth_post {$GATEWAY_AUTH_UPSTREAM:auth:8000}
 
 		@auth_get {
 			method GET
 			path_regexp ^/api/v1/auth/me$
 		}
-		reverse_proxy @auth_get auth:8000
+		reverse_proxy @auth_get {$GATEWAY_AUTH_UPSTREAM:auth:8000}
 
 		@course_get {
 			method GET
-			path_regexp ^/api/v1/(courses(/[0-9]+(/is_owner)?)?|enrollments/[0-9]+(/(progress|total_completed_lessons))?)$
+			path_regexp ^/api/v1/(courses(/[0-9]+)?|enrollments/[0-9]+(/(progress|total_completed_lessons))?)$
 		}
 		reverse_proxy @course_get course:8000
 
@@ -25,12 +74,14 @@
 			method POST
 			path_regexp ^/api/v1/(courses|enrollments/[0-9]+)$
 		}
+		import limit_api_body @course_post
 		reverse_proxy @course_post course:8000
 
 		@course_write {
 			method PATCH DELETE
 			path_regexp ^/api/v1/courses/[0-9]+$
 		}
+		import limit_api_body @course_write
 		reverse_proxy @course_write course:8000
 
 		@lesson_get {
@@ -43,6 +94,7 @@
 			method POST
 			path_regexp ^/api/v1/courses/[0-9]+/lessons(/[0-9]+/(completed|contents(/[0-9]+/test_cases)?))?$
 		}
+		import limit_api_body @lesson_post
 		reverse_proxy @lesson_post lesson:8000
 
 		@lesson_delete {
@@ -55,6 +107,7 @@
 			method PATCH
 			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+(/contents/[0-9]+(/test_cases/[0-9]+)?)?$
 		}
+		import limit_api_body @lesson_patch
 		reverse_proxy @lesson_patch lesson:8000
 
 		@submission_get {
@@ -63,9 +116,8 @@
 		}
 		reverse_proxy @submission_get submission:8000
 
-		@submission_post {
-			method POST
-			path_regexp ^/api/v1/courses/[0-9]+/lessons/[0-9]+/contents/[0-9]+/submissions$
+		request_body @submission_post {
+			max_size {$GATEWAY_SUBMISSION_REQUEST_MAX_SIZE:2MiB}
 		}
 		reverse_proxy @submission_post submission:8000
 
@@ -79,6 +131,7 @@
 			method PATCH
 			path /api/v1/profiles
 		}
+		import limit_api_body @profile_patch
 		reverse_proxy @profile_patch profile:8000
 
 		@unknown_api path /api /api/*
@@ -93,5 +146,18 @@
 			file_server
 		}
 		respond "Маршрут не найден" 404
+	}
+
+	handle_errors 429 {
+		header Content-Type application/json
+		header Cache-Control no-store
+		@limited_auth path /api/v1/auth/*
+		respond @limited_auth `{"detail":"Слишком много попыток. Попробуйте позже"}` 429
+		respond `{"message":"Слишком много попыток. Попробуйте позже"}` 429
+	}
+
+	handle_errors 413 {
+		header Content-Type application/json
+		respond `{"detail":"Тело запроса слишком большое"}` 413
 	}
 }

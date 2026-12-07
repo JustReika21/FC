@@ -1,6 +1,7 @@
 from typing import Annotated
 
-from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
+from pydantic import AfterValidator, BeforeValidator, Field
+from pydantic_core import PydanticCustomError
 
 from auth.schemas.utils import strip_whitespace, validate_registration_email
 
@@ -8,6 +9,20 @@ EMAIL_MAX_LENGTH = 254
 NAME_MAX_LENGTH = 64
 PASSWORD_MIN_LENGTH = 6
 PASSWORD_MAX_LENGTH = 256
+PASSWORD_BCRYPT_MAX_BYTES = 72
+
+
+def validate_registration_password(value: str) -> str:
+    try:
+        length = len(value.encode('utf-8'))
+    except UnicodeEncodeError:
+        raise PydanticCustomError('password_encoding', 'Пароль содержит недопустимые символы') from None
+    if length > PASSWORD_BCRYPT_MAX_BYTES:
+        raise PydanticCustomError(
+            'password_too_long',
+            f'Пароль должен занимать не более {PASSWORD_BCRYPT_MAX_BYTES} байт в кодировке UTF-8',
+        )
+    return value
 
 EMAIL = Annotated[
     str,
@@ -41,3 +56,5 @@ PASSWORD = Annotated[
         max_length=PASSWORD_MAX_LENGTH,
     )
 ]
+
+REGISTRATION_PASSWORD = Annotated[PASSWORD, AfterValidator(validate_registration_password)]
